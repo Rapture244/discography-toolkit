@@ -225,6 +225,29 @@ def test_an_all_lossless_artist_has_its_container_dissolved(artist: Path) -> Non
     assert moved.destination == artist / inside.name
 
 
+def test_a_missing_album_does_not_call_for_a_container(artist: Path) -> None:
+    """A gap is not a format, so it cannot be what FLAC needs separating from.
+
+    An artist holding lossless albums and nothing else but albums the
+    shelf does not have read as a mix, so every FLAC album was gathered
+    into a container it did not need -- and the gaps, having no side of
+    their own, sat in the root beside an otherwise empty root.
+
+    Args:
+        artist: The artist folder.
+    """
+    _ = fill(artist / "01. (1959) - Kind of Blue", "lossless")
+    _ = fill(artist / "02. (1970) - Bitches Brew", "lossless")
+    missing: Path = artist / "03. (1972) - M - On the Corner"
+    missing.mkdir()
+
+    result = placement.plan(artist)
+
+    assert result.container_change is None
+    assert result.moving_in == ()
+    assert next(p for p in result.placements if p.album == missing).side is Side.KEEP
+
+
 def test_a_singles_pile_does_not_call_for_a_container(artist: Path) -> None:
     """An all-lossless artist stays flat, whatever their singles are held in.
 

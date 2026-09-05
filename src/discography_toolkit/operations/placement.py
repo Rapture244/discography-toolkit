@@ -13,6 +13,11 @@ a release of a format, and it is left out of the question of whether the
 container is wanted at all -- an artist whose albums are every one
 lossless, bar its singles, has nothing to separate and stays flat.
 
+An album marked missing is left out of that question too, for the same
+reason read the other way: it is held in no format, so it cannot be the
+thing a lossless album needs separating from. An artist holding FLAC and
+nothing else but gaps stays flat, with the gaps beside the albums.
+
 The container follows the albums. It is created the moment a lossless
 album exists, normalised to a bare "FLAC" from any older "FLAC -
 (56 on 65)" spelling, and removed once nothing lossless is left, so the
@@ -207,11 +212,17 @@ def plan(
         if on_progress is not None:
             on_progress(album)
 
-    # Singles cast no vote on that. A pile of loose tracks is not a
-    # release of a format and sits in the root whatever it holds, so
-    # counting it let an artist's singles decide whether their albums
-    # were gathered into a container.
-    releases: list[Path] = [album for album in albums if not names.is_singles(album.name)]
+    # Singles cast no vote on that, and neither does an album the shelf
+    # does not hold. A pile of loose tracks is not a release of a format
+    # and sits in the root whatever it holds; a missing album is not held
+    # in a format at all, so it cannot say that two formats need keeping
+    # apart. Counting either let something with no side of its own decide
+    # whether the albums that do have one were gathered into a container.
+    releases: list[Path] = [
+        album
+        for album in albums
+        if not names.is_singles(album.name) and tiers[album] is not AudioTier.NONE
+    ]
 
     flac_count: int = sum(1 for album in releases if tiers[album] is AudioTier.LOSSLESS)
     wanted: bool = _container_wanted(flac_count, len(releases))
@@ -307,8 +318,9 @@ def _container_wanted(flac_count: int, total: int) -> bool:
     one never had a container to begin with.
 
     Args:
-        flac_count: How many releases are lossless.
-        total: How many releases there are in all, singles excluded.
+        flac_count: How many held releases are lossless.
+        total: How many held releases there are in all -- singles and
+            missing albums excluded, neither being held in a format.
 
     Returns:
         `True` when the artist holds both lossless and non-lossless
