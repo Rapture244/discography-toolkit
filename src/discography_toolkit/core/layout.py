@@ -57,6 +57,14 @@ FLAC_CONTAINER_RE: Final[re.Pattern[str]] = re.compile(
 
 CONTAINER_NAME: Final[str] = "FLAC"
 
+# The other container: albums singled out as instrumentals, kept apart
+# from the rest because a person wants them recognisable, not because of
+# what format they are held in. Matched on the literal name so it can
+# never be confused with "00. Singles", which is an album -- the index is
+# a sort trick to keep the folder at the top of the artist, not something
+# to parse.
+INSTRUMENTALS_NAME: Final[str] = "00. Instrumentals"
+
 
 # A multi-disc album keeps its tracks in "CD 1"/"Disc 2" subfolders.
 # Recognising them by name is what lets artist discovery tell a disc from
@@ -176,6 +184,39 @@ def is_flac_container(folder: Path) -> bool:
     return FLAC_CONTAINER_RE.match(folder.name) is not None
 
 
+def is_instrumentals_container(folder: Path) -> bool:
+    """Report whether a folder is the instrumentals container, not an album.
+
+    Recognised wherever it is found rather than at the artist's root
+    alone. It belongs at the root, and `rapt layout` refuses an artist
+    holding one anywhere else -- but refusing is a message to a person,
+    and until they act on it every other command still has to read the
+    shelf. Recognised only at the root, one sitting inside the FLAC
+    container would read as a single album holding a dozen others, and
+    `align-tags` would write "Instrumentals" as the Album of every track
+    beneath it.
+
+    Args:
+        folder: The folder to test.
+
+    Returns:
+        `True` if the folder is bookkeeping and its children are albums.
+    """
+    return folder.name.casefold() == INSTRUMENTALS_NAME.casefold()
+
+
+def is_container(folder: Path) -> bool:
+    """Report whether a folder holds albums rather than being one.
+
+    Args:
+        folder: The folder to test.
+
+    Returns:
+        `True` for either container.
+    """
+    return is_flac_container(folder) or is_instrumentals_container(folder)
+
+
 def is_artist_folder(folder: Path) -> bool:
     """Report whether a folder looks like an artist rather than an album.
 
@@ -217,12 +258,37 @@ def find_audio_files(root: Path) -> list[Path]:
     return sorted(track for track, suffix in _visible_files(root) if suffix in AUDIO_EXTENSIONS)
 
 
+def _subfolders(folder: Path) -> list[Path]:
+    """List a folder's visible subdirectories.
+
+    Args:
+        folder: The folder to read.
+
+    Returns:
+        Its visible subdirectories, in the order the filesystem gives
+        them.
+    """
+    return [
+        entry for entry in folder.iterdir() if entry.is_dir() and not entry.name.startswith(".")
+    ]
+
+
 def discover_albums(artist: Path) -> list[Path]:
     """Find the album folders inside an artist folder.
 
-    The container is unwrapped rather than returned, so albums either
-    side of it come back as one list. Disc subfolders are part of their
-    album, not albums themselves.
+    Either container is unwrapped rather than returned, so albums inside
+    one and albums beside it come back as one list -- which is what puts
+    an instrumental album into the artist's own numbering and count, the
+    same way a lossless one inside the FLAC container already is. Disc
+    subfolders are part of their album, not albums themselves.
+
+    A container inside a container is unwrapped too. That shape is wrong
+    and `rapt layout` refuses an artist that has it, but refusing is a
+    message to a person and every other command still has to read the
+    shelf meanwhile. Left wrapped, an instrumentals folder sitting inside
+    the FLAC container would come back as one album holding a dozen
+    others, and `align-tags` would write "Instrumentals" as the Album of
+    every track beneath it.
 
     Args:
         artist: The artist folder to scan.
@@ -231,19 +297,39 @@ def discover_albums(artist: Path) -> list[Path]:
         Visible album subdirectories, sorted by name.
     """
     albums: list[Path] = []
-    for entry in artist.iterdir():
-        if not entry.is_dir() or entry.name.startswith("."):
+    for entry in _subfolders(artist):
+        if not is_container(entry):
+            albums.append(entry)
             continue
-        if is_flac_container(entry):
-            albums.extend(
-                child
-                for child in entry.iterdir()
-                if child.is_dir() and not child.name.startswith(".")
-            )
-            continue
-        albums.append(entry)
+        for child in _subfolders(entry):
+            albums.extend(_subfolders(child) if is_container(child) else [child])
 
     return sorted(albums, key=lambda path: path.name)
+
+
+def misplaced_instrumentals(artist: Path) -> list[Path]:
+    """Find any instrumentals container that is not at the artist's root.
+
+    It belongs beside the albums, not inside the FLAC container: one says
+    what a record sounds like and the other what format it is held in,
+    and nesting them says a thing neither means. Reported rather than
+    moved -- where it should go is obvious, but moving a folder full of
+    albums on the strength of its name is a person's call.
+
+    Args:
+        artist: The artist folder to scan.
+
+    Returns:
+        Every instrumentals container below the root, sorted by path.
+    """
+    found: list[Path] = [
+        child
+        for entry in _subfolders(artist)
+        if is_flac_container(entry)
+        for child in _subfolders(entry)
+        if is_instrumentals_container(child)
+    ]
+    return sorted(found)
 
 
 def find_containers(artist: Path) -> list[Path]:

@@ -28,7 +28,9 @@ from discography_toolkit.core.layout import (
     find_cover_images,
     holding_album,
     is_artist_folder,
+    is_container,
     is_flac_container,
+    misplaced_instrumentals,
     owning_folder,
 )
 from discography_toolkit.core.metadata import SUPPORTED_EXTENSIONS
@@ -1070,3 +1072,71 @@ def test_find_artists_labelled_child_does_not_flag_its_parent(tmp_path: Path) ->
     _track(shelf / "8Ball & MJG - [2 on 2]" / "01. (1993) - Comin Out Hard")
 
     assert shelf not in find_artists(shelf)
+
+
+# ==================================================================================== #
+#                                 THE OTHER CONTAINER                                  #
+# ==================================================================================== #
+def test_an_instrumentals_container_is_unwrapped_like_the_flac_one(tmp_path: Path) -> None:
+    """Its albums are the artist's, which is what puts them in the numbering.
+
+    The folder singles them out for a person; it is not a release, and
+    reading it as one would hide a dozen albums behind a single name and
+    keep every one of them out of the sequence and the count.
+
+    Args:
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    artist: Path = tmp_path / "Artist"
+    for folder in (
+        "FLAC/01. (2001) - A [FLAC]",
+        "00. Instrumentals/02. (2005) - B [FLAC]",
+        "03. (2009) - C",
+    ):
+        (artist / folder).mkdir(parents=True)
+
+    assert [album.name for album in discover_albums(artist)] == [
+        "01. (2001) - A [FLAC]",
+        "02. (2005) - B [FLAC]",
+        "03. (2009) - C",
+    ]
+
+
+def test_a_nested_instrumentals_container_is_still_unwrapped(tmp_path: Path) -> None:
+    """The shape is wrong, but reading it wrongly is worse than reporting it.
+
+    `rapt layout` refuses the artist so a person moves it. Until they do,
+    every other command still has to read the shelf -- and left wrapped,
+    this comes back as one album holding a dozen others, which is how
+    align-tags would write "Instrumentals" as the Album of every track
+    beneath it.
+
+    Args:
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    artist: Path = tmp_path / "Artist"
+    (artist / "FLAC" / "00. Instrumentals" / "01. (2001) - A [FLAC]").mkdir(parents=True)
+    (artist / "FLAC" / "02. (2003) - B [FLAC]").mkdir(parents=True)
+
+    assert [album.name for album in discover_albums(artist)] == [
+        "01. (2001) - A [FLAC]",
+        "02. (2003) - B [FLAC]",
+    ]
+    assert [found.name for found in misplaced_instrumentals(artist)] == ["00. Instrumentals"]
+
+
+def test_the_singles_pile_is_not_a_container(tmp_path: Path) -> None:
+    """The singles pile carries the same index and is an album, not bookkeeping.
+
+    Which is why the instrumentals container is matched on its literal
+    name rather than by parsing that index.
+
+    Args:
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    artist: Path = tmp_path / "Artist"
+    (artist / "00. Singles").mkdir(parents=True)
+
+    assert not is_container(artist / "00. Singles")
+    assert is_container(artist / "00. INSTRUMENTALS")
+    assert [album.name for album in discover_albums(artist)] == ["00. Singles"]

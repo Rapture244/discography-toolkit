@@ -40,10 +40,12 @@ from typing import TYPE_CHECKING, Final
 from discography_toolkit.core import artwork, metadata, names
 from discography_toolkit.core.layout import (
     AUDIO_EXTENSIONS,
+    INSTRUMENTALS_NAME,
     QUALITY_TAG,
     album_tracks,
     detect_tier,
     holds_audio,
+    is_instrumentals_container,
     rename,
 )
 from discography_toolkit.core.metadata import Tag
@@ -463,7 +465,7 @@ def plan(
         matches.append(
             Match(
                 album=claimant,
-                target=destination / settled_name(source, claimant),
+                target=_home_for(source, destination) / settled_name(source, claimant),
                 source=source,
             )
         )
@@ -940,6 +942,27 @@ def _collect_homes(
 
     for child in children:
         _collect_homes(child, artist_names, found, strangers)
+
+
+def _home_for(source: Path, destination: Path) -> Path:
+    """Work out which folder of the artist's a converted album belongs in.
+
+    The artist folder itself, unless the discography keeps the album in
+    the instrumentals container -- in which case the playlist keeps one
+    too, and the album goes inside it. The FLAC container is deliberately
+    not mirrored: it sorts by format, and everything in the playlist is
+    one format by definition.
+
+    Args:
+        source: The discography album this one came from.
+        destination: The artist folder in the playlist.
+
+    Returns:
+        The folder the converted album's own folder belongs in.
+    """
+    if is_instrumentals_container(source.parent):
+        return destination / INSTRUMENTALS_NAME
+    return destination
 
 
 def _gather_singles(claimants: Sequence[Path]) -> SinglesMerge:

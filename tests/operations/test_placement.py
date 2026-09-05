@@ -225,6 +225,49 @@ def test_an_all_lossless_artist_has_its_container_dissolved(artist: Path) -> Non
     assert moved.destination == artist / inside.name
 
 
+def test_an_instrumental_album_is_never_moved(artist: Path) -> None:
+    """A person put it there to single it out; the container sorts by format.
+
+    The two say different things -- what a record sounds like against
+    what format it is held in -- so a lossless instrumental album belongs
+    where it was put, not in the FLAC container, and filing it there
+    would undo the one thing the folder is for.
+
+    Args:
+        artist: The artist folder.
+    """
+    _ = fill(artist / "01. (1959) - Kind of Blue [FLAC]", "lossless")
+    _ = fill(artist / "02. (1970) - Lossy", "lossy")
+    pinned: Path = fill(artist / "00. Instrumentals" / "03. (1972) - Beats [FLAC]", "lossless")
+
+    result = placement.plan(artist)
+
+    assert result.container_change is ContainerChange.CREATE
+    assert [placed.album for placed in result.moving_in] == [
+        artist / "01. (1959) - Kind of Blue [FLAC]"
+    ]
+    assert next(p for p in result.placements if p.album == pinned).side is Side.KEEP
+
+
+def test_instrumentals_alone_do_not_earn_a_container(artist: Path) -> None:
+    """Only an album that could move votes on whether the container is wanted.
+
+    Counting a pinned one built a container and then found nothing to put
+    inside it -- the same empty folder a lossless singles pile used to
+    produce.
+
+    Args:
+        artist: The artist folder.
+    """
+    _ = fill(artist / "01. (1990) - Lossy", "lossy")
+    _ = fill(artist / "00. Instrumentals" / "02. (1992) - Beats [FLAC]", "lossless")
+
+    report = placement.apply(placement.plan(artist))
+
+    assert report.container_change is None
+    assert not (artist / "FLAC").exists()
+
+
 def test_a_missing_album_does_not_call_for_a_container(artist: Path) -> None:
     """A gap is not a format, so it cannot be what FLAC needs separating from.
 

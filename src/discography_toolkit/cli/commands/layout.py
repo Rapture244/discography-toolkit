@@ -16,7 +16,10 @@ The single confirmation stands in for it.
 
 An artist is checked before any of it runs, and skipped whole where the
 check fails. Two FLAC containers cannot be merged without guessing. An
-album held twice cannot be numbered into one sequence -- one copy would
+instrumentals container anywhere but the artist's root is a shape a
+person has to settle, since moving a folder full of albums on the
+strength of its name is not the tool's call. An album held twice cannot
+be numbered into one sequence -- one copy would
 take a place that is not its own, and which to keep is not the tool's
 call. An album split across disc subfolders has a shape nothing here
 handles yet, and flattening it means trusting disc numbers the pass
@@ -61,6 +64,7 @@ from discography_toolkit.core.layout import (
     find_artists,
     find_audio_files,
     find_containers,
+    misplaced_instrumentals,
 )
 from discography_toolkit.operations import (
     artist_label,
@@ -243,6 +247,18 @@ def _check(artist: Path) -> Skipped | None:
         # Two containers cannot be merged without guessing which is the
         # real one, so the artist is skipped whole.
         return Skipped(artist=artist, reason="more than one FLAC container")
+
+    stray: list[Path] = misplaced_instrumentals(artist)
+    if stray:
+        # Where it should go is obvious, but a folder full of albums is
+        # not moved on the strength of its name. The albums inside are
+        # still read correctly meanwhile -- see `discover_albums` -- so
+        # this refuses the rewrite, not the shelf.
+        return Skipped(
+            artist=artist,
+            reason="instrumentals container inside the FLAC container -- move it to the root",
+            details=tuple(f"{folder.parent.name!r}/{folder.name!r}" for folder in stray),
+        )
 
     split: tuple[str, ...] = _split_across_discs(artist)
     if split:
