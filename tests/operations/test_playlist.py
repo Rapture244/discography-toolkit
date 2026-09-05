@@ -16,14 +16,17 @@ from discography_toolkit.core import artwork, metadata
 from discography_toolkit.core.metadata import Tag
 from discography_toolkit.operations.playlist import (
     COVER_NAME,
+    Match,
     album_tag,
     apply,
     apply_covers,
+    apply_single_names,
     find_homes,
     identity,
     loose_albums,
     plan,
     plan_covers,
+    plan_single_names,
     settled_name,
 )
 
@@ -522,7 +525,7 @@ def test_applying_gathers_the_singles_and_clears_the_emptied_folder(
     assert report.gathered == 2
     assert report.removed == 1
     assert not second.exists()
-    assert len(list((home / "00. Singles [FLAC]").glob("*.flac"))) == 4
+    assert len(list((home / "00. Singles").glob("*.flac"))) == 4
 
 
 def test_an_unmatched_folder_is_reported_not_placed(
@@ -819,3 +822,122 @@ def test_a_write_that_fails_is_reported(album: Callable[..., Path]) -> None:
 
     assert report.written == 0
     assert [path for path, _ in report.failures] == [folder / COVER_NAME]
+
+
+def test_a_singles_collection_takes_no_quality_word(album: Callable[..., Path]) -> None:
+    """One artist keeps one singles pile, whatever formats it is made of.
+
+    The discography refuses it a quality word for that reason, dropping a
+    stale one rather than settling it. The playlist holds one pile too,
+    so a "[OPUS]" here would say a difference that does not exist -- and
+    two folders differing only by it would be the same collection twice.
+
+    Args:
+        album: Factory building an album folder.
+    """
+    disco: Path = album("disco/00. Singles", tracks=1)
+    converted: Path = album("loose/Artist - 2019 - Singles", tracks=1)
+
+    assert settled_name(disco, converted) == "00. Singles"
+
+
+def test_a_singles_collection_settled_with_a_quality_word_still_matches(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """An earlier run gave the pile a "[OPUS]", and its tag says so.
+
+    `album_tag` writes the folder's own name into the Album tag, so a
+    collection settled under the old rule carries "Singles [OPUS]". That
+    conforms to nothing -- no year, no index -- so it was returned
+    unpeeled, matched no album, and sat in the playlist reported as a
+    stranger while the folder it should have been renamed to went
+    unwritten.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    disco: Path = tmp_path / "disco" / "00. Singles"
+    disco.mkdir(parents=True)
+    home: Path = tmp_path / "home"
+    stale: Path = album("home/00. Singles [OPUS]", tag="Singles [OPUS]")
+
+    result = plan([(stale, home)], [disco])
+
+    assert result.unmatched == ()
+    assert [match.target.name for match in result.matches] == ["00. Singles"]
+
+
+# ==================================================================================== #
+#                                   SINGLES NAMING                                     #
+# ==================================================================================== #
+def test_a_single_takes_the_name_of_its_discography_track(album: Callable[..., Path]) -> None:
+    """A converter numbers a single as though it were track one of a record.
+
+    The discography settles a single to a date and a title, deliberately
+    refusing to give it a position it does not have. The playlist copy
+    comes back as "01.flac", which says the opposite.
+
+    Args:
+        album: Factory building an album folder.
+    """
+    disco: Path = album("disco/00. Singles", tracks=2)
+    played: Path = album("home/00. Singles", tracks=2)
+    # The pairing keys on the track number, so both sides need one --
+    # a single carries its own, which is all it has to be found by.
+    for folder in (disco, played):
+        for index, track in enumerate(sorted(folder.glob("*.flac")), start=1):
+            metadata.write(track, {Tag.TRACK: f"{index:02d}"})
+
+    stems: tuple[str, str] = ("(2019-06) - Flexin'", "(2021-02) - Ap")
+    for track, stem in zip(sorted(disco.glob("*.flac")), stems, strict=True):
+        _ = track.rename(track.with_name(f"{stem}.flac"))
+
+    report = apply_single_names(plan_single_names(Match(album=played, target=played, source=disco)))
+
+    assert report.renamed == 2
+    assert sorted(path.name for path in played.glob("*.flac")) == [
+        f"{stems[0]}.flac",
+        f"{stems[1]}.flac",
+    ]
+
+
+def test_an_ordinary_album_keeps_its_own_filenames(album: Callable[..., Path]) -> None:
+    """Only singles. Every other album's filenames are the playlist's own.
+
+    `_prefix_discs` puts a disc number on them that the discography does
+    not carry, so copying stems here would undo it on the next run.
+
+    Args:
+        album: Factory building an album folder.
+    """
+    disco: Path = album("disco/01. (1959) - Kind of Blue [FLAC]", tracks=2)
+    played: Path = album("home/01. (1959) - Kind of Blue [OPUS]", tracks=2)
+
+    name_plan = plan_single_names(Match(album=played, target=played, source=disco))
+
+    assert name_plan.renames == ()
+    assert name_plan.blocked == ()
+
+
+def test_a_second_run_renames_nothing(album: Callable[..., Path]) -> None:
+    """Already named after its twins, the folder is left exactly as it is.
+
+    Args:
+        album: Factory building an album folder.
+    """
+    disco: Path = album("disco/00. Singles", tracks=1)
+    played: Path = album("home/00. Singles", tracks=1)
+    for folder in (disco, played):
+        metadata.write(next(folder.glob("*.flac")), {Tag.TRACK: "01"})
+    # Settled on the discography side, so there is a name to take. Left
+    # as "01.flac" the two would already agree and the first run would
+    # rename nothing, which is not what this pins.
+    twin: Path = next(disco.glob("*.flac"))
+    _ = twin.rename(twin.with_name("(2019-06) - Flexin'.flac"))
+
+    settled: Match = Match(album=played, target=played, source=disco)
+    renamed = apply_single_names(plan_single_names(settled)).renamed
+
+    assert renamed == 1
+    assert plan_single_names(settled).renames == ()

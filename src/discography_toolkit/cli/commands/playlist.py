@@ -34,9 +34,10 @@ That is what makes a second run a sync: rename or renumber an album in
 the discography, run again, and the playlist follows -- and unpin one
 there and the pin comes off here.
 
-Four passes per artist, in an order that cannot change: fold, then write
+Five passes per artist, in an order that cannot change: fold, then write
 the tags, then put a disc number on the filenames of a multi-disc album,
-then write a cover.jpg from the art the tracks carry. That order is why
+then name a singles collection's files after the discography's, then
+write a cover.jpg from the art the tracks carry. That order is why
 there is no dry run -- a preview of the tag pass would describe folders
 that do not exist yet -- so the fold alone is shown before a single
 confirmation, as `layout` and `organize` have.
@@ -118,6 +119,7 @@ class Synced:
         gathered: How many tracks were moved into a singles collection
             the converter had split by year.
         prefixed: How many filenames took a disc number.
+        renamed: How many singles took their discography name.
         covered: How many loose covers were written.
         notices: What the run saw but would not act on.
         failures: `(path, reason)` for each operation that failed.
@@ -129,6 +131,7 @@ class Synced:
     tagged: int = 0
     gathered: int = 0
     prefixed: int = 0
+    renamed: int = 0
     covered: int = 0
     notices: tuple[Notice, ...] = ()
     failures: tuple[tuple[Path, str], ...] = field(default=())
@@ -136,7 +139,14 @@ class Synced:
     @property
     def changed(self) -> bool:
         """Whether anything about this artist actually moved."""
-        return bool(self.folded or self.tagged or self.gathered or self.prefixed or self.covered)
+        return bool(
+            self.folded
+            or self.tagged
+            or self.gathered
+            or self.prefixed
+            or self.renamed
+            or self.covered
+        )
 
 
 # ==================================================================================== #
@@ -443,6 +453,7 @@ def _sync(
 
     tagged, tag_notices, tag_failures = _write_tags(placed, advance)
     prefixed, disc_failures = _prefix_discs(settled)
+    renamed, name_notices, name_failures = _rename_singles(placed)
     covered, art_notices, art_failures = _write_covers(settled, advance)
 
     return Synced(
@@ -452,10 +463,58 @@ def _sync(
         tagged=tagged,
         gathered=report.gathered,
         prefixed=prefixed,
+        renamed=renamed,
         covered=covered,
-        notices=(*_fold_notices(fold_plan), *tag_notices, *art_notices),
-        failures=(*report.failures, *tag_failures, *disc_failures, *art_failures),
+        notices=(*_fold_notices(fold_plan), *tag_notices, *name_notices, *art_notices),
+        failures=(
+            *report.failures,
+            *tag_failures,
+            *disc_failures,
+            *name_failures,
+            *art_failures,
+        ),
     )
+
+
+def _rename_singles(
+    placed: Sequence[folding.Match],
+) -> tuple[int, tuple[Notice, ...], tuple[tuple[Path, str], ...]]:
+    """Name each single after the discography track it came from.
+
+    Before the covers and after the discs, for two reasons. The cover
+    pass names a single's loose artwork from the track's stem, so a
+    rename afterwards would leave every "01.jpg" beside a file no longer
+    called "01". And the disc pass has nothing to do here anyway -- a
+    singles pile has no discs -- so the order between them is free.
+
+    Args:
+        placed: The matches whose folders are on disk.
+
+    Returns:
+        How many files were renamed, a notice for any that could not be,
+        and the failures.
+    """
+    renamed: int = 0
+    blocked: list[Path] = []
+    failures: list[tuple[Path, str]] = []
+
+    for match in placed:
+        name_plan = folding.plan_single_names(match)
+        blocked.extend(name_plan.blocked)
+        report = folding.apply_single_names(name_plan)
+        renamed += report.renamed
+        failures.extend(report.failures)
+
+    notices: tuple[Notice, ...] = ()
+    if blocked:
+        notices = (
+            Notice(
+                summary=f"{len(blocked)} single(s) could not take their discography name",
+                details=tuple(f"{track.name!r} -- that name is already taken" for track in blocked),
+            ),
+        )
+
+    return renamed, notices, tuple(failures)
 
 
 def _prefix_discs(settled: Sequence[Path]) -> tuple[int, tuple[tuple[Path, str], ...]]:
@@ -775,6 +834,11 @@ def _echo_artist(result: Synced) -> None:
         if result.gathered:
             typer.secho(
                 f"      {result.gathered} single(s) gathered into one folder",
+                fg=typer.colors.GREEN,
+            )
+        if result.renamed:
+            typer.secho(
+                f"      {result.renamed} single(s) named after the discography",
                 fg=typer.colors.GREEN,
             )
     elif result.matched:
