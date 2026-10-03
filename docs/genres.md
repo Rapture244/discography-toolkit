@@ -86,6 +86,58 @@ Note that `Southern` and `Northern` are styles here, not places. Southern soul i
 
 **Deliberately not split: `Deep`.** Deep soul names the rawest, most gospel-drenched end, and Lee Moses and Doris Duke sit there. But the South is where the gospel is — that voice is not a separate category from Southern soul, it is what Southern soul means. Splitting them would carve one thing in two and leave every future artist to be assigned by feel.
 
+### 🎙️ Rap
+
+`Rap`, never `Hip-Hop`: hip-hop is the culture — DJing, MCing, graffiti, breaking — and this shelf holds the music.
+
+Organised by region, then subgenre, then artist — `Rap/<region>/<Rap - X>/<Artist>/`. The region says which country the shelf half belongs to; the subgenre says what the music sounds like. Rap US is settled; the rest follow.
+
+The per-artist roster, the decision procedure and the log of rejected names live in [rap-subgenres.md](rap-subgenres.md). What follows is what the shelf as a whole commits to.
+
+**The subgenre names the feel.** Not the era, not the subject matter, not whether anyone raps on it. An artist scores on all of those at once, so a folder level that mixes them has no rule for picking a winner — it is not a hard call, it is an undecidable one, and it comes out differently every time it is redone. Three folders break this on purpose and are named below.
+
+**Every genre here is a term someone outside this library uses.** The formatting is the library's; the concept underneath has to exist and be documented. A name invented here is a name only this shelf can read, and it makes every future filing a guess about what past-me meant. This rule has rejected more proposals than any other — `Rap - Soul`, `Rap - SoundCloud`, `Rap - Trap Florida`, `Rap - Trap Harlem` and `Rap - Boom Bap Detroit` all described the music better than the real terms did, and all lost.
+
+**Whole discography, not the best-known record.** An artist sits where their catalogue's centre of gravity sits. This is what kills otherwise-correct names: `Chipmunk Soul` describes early Kanye exactly, and describes three of his seventeen albums.
+
+**The axis is per family, not per shelf.** Trap divides by scene because trap's scenes sound different; boom bap divides by generation because its generations do. Neither rule is the shelf's rule. The question each time is which axis the family actually splits along, and the answer is written down beside the family rather than assumed from the one next door.
+
+**A scene earns a place in the name when the scene has a documented sound.** Atlanta trap and Brooklyn drill do. Florida does not — it holds Miami bass, Rick Ross and the SoundCloud wave, which are three different things. A folder named after a birthplace names nothing.
+
+**One member is not a problem.** The shelf is a snapshot of a collection still being built, so a folder of one means the rest have not been ripped yet, not that the sound is imaginary. Open the folder when the term is real; the members follow.
+
+**A family nests when two or more children share a documented parent genre.** `Rap - Trap/` and `Rap - Drill/` and `Rap - Boom Bap/` hold their children; everything else is flat. The child folder shows the short name — `Atlanta Trap`, `OG Boom Bap` — but **the tag carries the full string**, `Rap - Atlanta Trap`, so the family still sorts as a block in `list genres`. Drill is technically a trap derivative and is kept as its own family anyway; three levels buy nothing.
+
+The parent folder holds no artists. A family member with no scene goes in a child named for the plain genre — `Generic Trap` — rather than loose in the parent.
+
+#### The folders
+
+```
+Rap - Abstract        Rap - Experimental    Rap - Psychedelic
+Rap - Alternative     Rap - G-Funk          Rap - Southern
+Rap - Based           Rap - Gangsta         Rap - Trap/
+Rap - Boom Bap/       Rap - Horrorcore        Atlanta Trap
+  Modern Boom Bap     Rap - Jazz              Generic Trap
+  OG Boom Bap                                 Rage Trap
+Rap - Cloud                                   Trap Metal
+Rap - Conscious
+Rap - Drill/
+  Chicago Drill
+  New York Drill
+```
+
+**On `Rap - Trap` dividing by scene.** Atlanta is trap's origin and a named local scene distinguished from Memphis, New Orleans, Houston, Miami, Chicago and Detroit — 808s, fast hi-hats, sparse melodic hooks and heavy ad-libs. Rage and trap metal are documented trap derivatives rather than neighbours, which is why they nest here rather than sitting at root. `Rage Trap` is the one folder whose name alters a real term: the documented ones are *rage* and *rage rap*, and inside `Rap - Trap/` the shorter form would read fine.
+
+**On `Rap - Drill` dividing the same way, with the original going bare.** Drill originated in Chicago, so base drill is Chicago — which is why the documented derivatives are Brooklyn, Bronx, Atlanta, Detroit and Jacksonville, and Chicago is not among them. The shelf names it anyway for symmetry with its sibling. Brooklyn drill came back through UK drill six years later carrying a sliding 808 that is London's, not Chicago's; one folder for both would file two lineages under the older one's name.
+
+**On `Rap - Boom Bap` dividing by generation instead.** Boom bap already means East Coast — it originated in the Northeastern US in the late 1980s and is the golden-age style, so `Boom Bap New York` would be the word said twice, and there is no Detroit boom bap. What does divide it is when an artist emerged, and the cut is clean: nothing in the collection debuts between 1995 and 2010. The rule is **debut before 2000 is OG, after is Modern** — a revivalist is modern by definition, which is why Joey Bada$$ sits beside Apollo Brown and not beside Wu-Tang.
+
+This is the shelf's one era split and it is deliberate. The sources do not support it: Westside Gunn's *Flygod* (2016) is tagged boom bap, the same two words as KRS-One in 1993, and Griselda's in-house producer is tagged boom bap and East Coast hip hop. Everyone treats the modern lane as the same genre continued. The split is kept because the difference is audible and the cut is unambiguous, not because anyone else makes it.
+
+**Three folders name something other than a sound, on purpose.** `Rap - Conscious` names a stance, kept because conscious hip-hop is documented and the alternative for Kendrick is a `Rap - West Coast` folder that would be a location and nothing else; it means *the record is an argument and the writing carries it*, and an artist who merely writes well belongs under whatever they sound like. `Rap - Gangsta` names subject matter, kept because Pusha's production changed completely mid-career and the lane is the only throughline; an artist goes there only when nothing sonic fits. `Rap - Based` is the shelf's one invented name and holds the artists no term fits at all — not artists who are hard to place, artists for whom the vocabulary has nothing.
+
+**Not yet needed: splitting `Rap - Psychedelic` or `Rap - Conscious`.** Both are the shelf's largest folders and both look like families waiting to happen. Psychedelic holds a Brooklyn scene — Beast Coast, Flatbush Zombies and its three solo members, The Underachievers, Powers Pleasant — but splitting on that would make it a crew folder rather than a sound one, and it would cut Beast Coast itself in half, since Pro Era already sits in Modern Boom Bap. Conscious holds six artists who fit its typical jazz-leaning profile and two who sit there on writing alone; two exceptions is fuzz, not a pattern. Psychedelic splits the day *psychedelic trap* settles as a term for the Travis Scott and A$AP Rocky end, at which point it nests under `Rap - Trap/` by itself. Conscious splits the day a third artist lands there on writing rather than sound.
+
 ### 🪘 Traditional Sounds
 
 Raw traditional and indigenous music: an artist playing a traditional instrument in a living tradition. Not "world music", which is a shipping category, and not any record that happens to be foreign. Organised by region, then artist.
@@ -125,6 +177,26 @@ The vocabulary in use. Reach for one of these before writing a new one.
 | `Classical`          | Western art music — Bach, Mozart, the standard repertoire                   |
 | `Indigenous`         | Minority or first peoples' music, any continent                             |
 | `Mande`              | The West African Mande tradition — kora, djembe, ngoni, balafon             |
+| `Rap - Abstract`     | Collaged, dusty and non-linear; the beat is the subject                     |
+| `Rap - Alternative`  | Producer-auteurs whose catalogue changes shape by album — range is the signature |
+| `Rap - Atlanta Trap` | 808s, fast hi-hats, sparse melodic hooks and heavy ad-libs, 130–140 BPM     |
+| `Rap - Based`        | No documented term fits the catalogue at all — the shelf's one invented name |
+| `Rap - Chicago Drill`| Sparse, dark and mid-tempo — the 2012 original                              |
+| `Rap - Cloud`        | Hazy, sung, reverb-drenched; texture where the drums would be               |
+| `Rap - Conscious`    | Album-length and socially serious — the record is an argument               |
+| `Rap - Experimental` | Abrasive and noisy, with song structures that do not resolve                |
+| `Rap - G-Funk`       | P-Funk basslines and whining synth leads, West Coast, early 90s             |
+| `Rap - Gangsta`      | First-person street and crime narration carrying the record                 |
+| `Rap - Generic Trap` | Trap with no scene of its own                                               |
+| `Rap - Horrorcore`   | Horror imagery and the Three 6 Mafia lineage                                |
+| `Rap - Jazz`         | Loose, walking, breathing. The drums serve the groove                       |
+| `Rap - Modern Boom Bap` | Boom bap from artists who debuted after 2000, revivalists included       |
+| `Rap - New York Drill`| Sliding 808 and skipping hi-hat out of UK drill, New York from 2018        |
+| `Rap - OG Boom Bap`  | Hard chopped drums on the beat — the East Coast golden-age originals        |
+| `Rap - Psychedelic`  | Drugged and reverbed, texture chosen over impact                            |
+| `Rap - Rage Trap`    | Distorted synth leads, blown-out mix, punk energy                           |
+| `Rap - Southern`     | Dungeon Family funk and live-band soul                                      |
+| `Rap - Trap Metal`   | Trap fused with metal and hardcore — screamed vocals, guitars, doom         |
 | `Soul - Neo`         | Live-band soul with hip-hop rhythm and jazz phrasing, 1995 onward           |
 | `Soul - Northern`    | Uptempo 60s soul, named for the English clubs that championed it            |
 | `Soul - Progressive` | Album-length, socially serious soul — the early-70s turn                    |
@@ -140,6 +212,10 @@ The vocabulary in use. Reach for one of these before writing a new one.
 **Not yet needed: `Griot`.** A social role rather than an instrument or a place — hereditary praise-singers and historians across the Mande world, playing kora, ngoni or balafon by family. Toumani Diabate was one, of a line he counted at seventy-one generations; Mamady Keita was not, being a djembefola from outside the caste. It would earn its place the day two griots of different instruments are on the shelf, which is one more than there are.
 
 **On the word order.** Nobody outside this library writes `Soul - Psychedelic` — the terms are "psychedelic soul", "Southern soul", "neo-soul". The concepts are all standard; the formatting is not. Reversing them is what makes the family sort as a block, and matching Discogs matters less here than being able to find things.
+
+**Rap does not reverse, because nesting already does that job.** `Rap - Atlanta Trap`, not `Rap - Trap Atlanta`: the folder tree groups the family, so the name is free to stay the way the world writes it. Reversing on Soul and not on Rap is the same trade made twice with different answers, because Soul is flat and Rap is not.
+
+**No bare `Rap - Trap`, `Rap - Drill` or `Rap - Boom Bap` tag exists.** Those three are parent folders holding no artists, so nothing ever carries their name. A trap artist with no scene reads `Rap - Generic Trap`.
 
 ---
 
