@@ -70,6 +70,7 @@ from discography_toolkit.core.layout import (
     album_tracks,
     discover_albums,
     find_artist_folders,
+    is_pinned_container,
 )
 from discography_toolkit.core.metadata import Tag
 from discography_toolkit.core.names import album_title, strip_artist_label
@@ -348,11 +349,12 @@ def _gather(
     artists: list[Artist] = []
     for name in names.values():
         found = homes.get(name, [])
+        # Through `discover_albums` rather than a plain listing, so a
+        # pinned container settled on an earlier run is opened rather than
+        # offered as one album -- which it would fail to match, leaving
+        # every album inside it unsynced from the second run on.
         candidates: list[tuple[Path, Path]] = [
-            (album, home)
-            for home in found
-            for album in sorted(home.iterdir())
-            if album.is_dir() and not album.name.startswith(".")
+            (album, home) for home in found for album in discover_albums(home)
         ]
         candidates.extend(
             (album, found[0] if found else target / name)
@@ -793,6 +795,11 @@ def _echo_moves(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
     Truncating would hide exactly the odd one out, which is the only line
     worth reading.
 
+    An album bound for a pinned container is shown with the container in
+    front of its name. The name alone reads as filed beside the others,
+    which is the one thing it is not. Judged from the discography side,
+    since the playlist's container may not exist until the move makes it.
+
     An artist with nothing to move is left out. On a sync -- the ordinary
     case, everything already in place -- that means this prints nothing
     at all.
@@ -813,8 +820,11 @@ def _echo_moves(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
             )
             typer.secho(f"        \u2192 {merge.into.name!r}", fg=typer.colors.GREEN)
         for match in fold_plan.pending:
+            landing: str = match.target.name
+            if is_pinned_container(match.source.parent):
+                landing = f"{match.target.parent.name}/{landing}"
             typer.secho(f"      {match.album.name!r}", fg=typer.colors.BRIGHT_BLACK)
-            typer.secho(f"        \u2192 {match.target.name!r}", fg=typer.colors.GREEN)
+            typer.secho(f"        \u2192 {landing!r}", fg=typer.colors.GREEN)
 
 
 def _echo_artist(result: Synced) -> None:

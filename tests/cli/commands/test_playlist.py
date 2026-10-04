@@ -167,6 +167,40 @@ def test_a_second_run_changes_nothing(album: Callable[..., Path], tmp_path: Path
     assert "already in step with the discography" in result.output
 
 
+def test_a_pinned_container_is_mirrored_and_synced_again(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """An album in a "00." folder lands in one of that name, and stays in step.
+
+    The second run is the point. Listed plainly, the playlist's own
+    container was offered as one album, matched nothing, and the album
+    inside it never followed the discography again.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    artist: str = "disco/DJ Shadow - [1 \u2022 1F \u2022 0L \u2022 0M]"
+    source: Path = album(f"{artist}/00. DJ Mix/01. (2005) - Mix [FLAC]", tag="Mix")
+
+    playlist: Path = tmp_path / "playlist"
+    playlist.mkdir()
+    _ = album("playlist/DJ Shadow - Mix", tag="Mix")
+
+    disco: Path = tmp_path / artist
+    command: list[str] = ["playlist", "--path", str(disco), "--converted", str(playlist)]
+    first = runner.invoke(app, command, input="y\n")
+    assert (playlist / "DJ Shadow" / "00. DJ Mix" / "01. (2005) - Mix [FLAC]").is_dir()
+    assert "'00. DJ Mix/01. (2005) - Mix [FLAC]'" in first.output
+
+    _ = source.rename(source.with_name("\u00a901. (2005) - Mix [FLAC]"))
+    _ = runner.invoke(app, command, input="y\n")
+
+    pinned: Path = playlist / "DJ Shadow" / "00. DJ Mix" / "\u00a901. (2005) - Mix [FLAC]"
+    assert pinned.is_dir()
+    assert album_of(pinned / "01.flac") == "\u00a9(2005) - Mix [FLAC]"
+
+
 def test_an_artist_whose_folders_all_fail_says_so(
     album: Callable[..., Path], tmp_path: Path
 ) -> None:

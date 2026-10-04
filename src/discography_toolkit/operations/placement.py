@@ -45,7 +45,7 @@ from discography_toolkit.core.layout import (
     detect_tier,
     discover_albums,
     find_containers,
-    is_instrumentals_container,
+    is_pinned_container,
 )
 
 if TYPE_CHECKING:
@@ -214,20 +214,20 @@ def plan(
             on_progress(album)
 
     # Singles cast no vote on that, and neither does an album the shelf
-    # does not hold, nor one a person has singled out as instrumental.
+    # does not hold, nor one a person has pinned in a "00." folder.
     # The rule under all three is that only an album that could move gets
     # a say: a pile of loose tracks sits in the root whatever it holds, a
-    # missing album is held in no format at all, and an instrumental one
+    # missing album is held in no format at all, and a pinned one
     # is pinned where it was put. Counting any of them let something with
     # no side of its own decide whether the albums that do have one were
-    # gathered into a container -- and for instrumentals it would build
+    # gathered into a container -- and for pinned ones it would build
     # one and then find nothing to put inside it.
     releases: list[Path] = [
         album
         for album in albums
         if not names.is_singles(album.name)
         and tiers[album] is not AudioTier.NONE
-        and not is_instrumentals_container(album.parent)
+        and not is_pinned_container(album.parent)
     ]
 
     flac_count: int = sum(1 for album in releases if tiers[album] is AudioTier.LOSSLESS)
@@ -326,7 +326,7 @@ def _container_wanted(flac_count: int, total: int) -> bool:
     Args:
         flac_count: How many held releases are lossless.
         total: How many held releases there are in all -- singles,
-            missing albums and instrumentals excluded, none of them being
+            missing albums and pinned ones excluded, none of them being
             an album that could move across the container.
 
     Returns:
@@ -363,12 +363,12 @@ def _place(
     """
     in_container: bool = album.parent != artist
 
-    # An instrumental album is pinned. A person put it in that folder to
-    # single it out by what it sounds like, which the container knows
+    # A pinned album stays put. A person put it in that folder to
+    # single it out for a reason of their own, which the container knows
     # nothing about -- it sorts by format -- so a lossless one belongs
     # there rather than in the FLAC container, and moving it either way
     # would undo the one thing the folder is for.
-    if is_instrumentals_container(album.parent):
+    if is_pinned_container(album.parent):
         return Placement(album, Side.KEEP)
 
     # A singles pile is not a release of a format, so the tier that would

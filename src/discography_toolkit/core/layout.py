@@ -16,7 +16,7 @@ from enum import StrEnum
 import re
 from typing import TYPE_CHECKING, Final
 
-from discography_toolkit.core import metadata
+from discography_toolkit.core import metadata, names
 from discography_toolkit.core.metadata import SUPPORTED_EXTENSIONS
 from discography_toolkit.core.names import ALBUM_INDEX_RE, ARTIST_LABEL_RE
 
@@ -57,13 +57,13 @@ FLAC_CONTAINER_RE: Final[re.Pattern[str]] = re.compile(
 
 CONTAINER_NAME: Final[str] = "FLAC"
 
-# The other container: albums singled out as instrumentals, kept apart
-# from the rest because a person wants them recognisable, not because of
-# what format they are held in. Matched on the literal name so it can
-# never be confused with "00. Singles", which is an album -- the index is
-# a sort trick to keep the folder at the top of the artist, not something
-# to parse.
-INSTRUMENTALS_NAME: Final[str] = "00. Instrumentals"
+# The other kind of container: a folder a person made to single some
+# albums out -- "00. Instrumentals", "00. DJ Mix" -- kept apart from the
+# rest because they want them recognisable, not because of what format
+# they are held in. The index is what marks one: numbering never writes
+# "00." on anything but the singles pile, so any other folder wearing it
+# was put there by hand, and on purpose.
+PINNED_PREFIX: Final[str] = "00."
 
 
 # A multi-disc album keeps its tracks in "CD 1"/"Disc 2" subfolders.
@@ -184,8 +184,15 @@ def is_flac_container(folder: Path) -> bool:
     return FLAC_CONTAINER_RE.match(folder.name) is not None
 
 
-def is_instrumentals_container(folder: Path) -> bool:
-    """Report whether a folder is the instrumentals container, not an album.
+def is_pinned_container(folder: Path) -> bool:
+    """Report whether a folder is a pinned container, not an album.
+
+    Anything named "00." is one, bar two things that wear the index
+    without holding albums. The singles pile is an album -- numbering
+    pins it at "00" -- and unwrapping it would find no subfolders and
+    drop the singles from the count, the sequence and the playlist. And a
+    folder with audio of its own is an album that arrived numbered from
+    zero, whose tracks would otherwise sit in no album at all.
 
     Recognised wherever it is found rather than at the artist's root
     alone. It belongs at the root, and `rapt layout` refuses an artist
@@ -193,16 +200,20 @@ def is_instrumentals_container(folder: Path) -> bool:
     and until they act on it every other command still has to read the
     shelf. Recognised only at the root, one sitting inside the FLAC
     container would read as a single album holding a dozen others, and
-    `align-tags` would write "Instrumentals" as the Album of every track
+    `align-tags` would write its name as the Album of every track
     beneath it.
 
     Args:
-        folder: The folder to test.
+        folder: The folder to test, which must exist.
 
     Returns:
         `True` if the folder is bookkeeping and its children are albums.
     """
-    return folder.name.casefold() == INSTRUMENTALS_NAME.casefold()
+    return (
+        folder.name.startswith(PINNED_PREFIX)
+        and not names.is_singles(folder.name)
+        and not holds_audio(folder)
+    )
 
 
 def is_container(folder: Path) -> bool:
@@ -214,7 +225,7 @@ def is_container(folder: Path) -> bool:
     Returns:
         `True` for either container.
     """
-    return is_flac_container(folder) or is_instrumentals_container(folder)
+    return is_flac_container(folder) or is_pinned_container(folder)
 
 
 def is_artist_folder(folder: Path) -> bool:
@@ -278,17 +289,18 @@ def discover_albums(artist: Path) -> list[Path]:
 
     Either container is unwrapped rather than returned, so albums inside
     one and albums beside it come back as one list -- which is what puts
-    an instrumental album into the artist's own numbering and count, the
-    same way a lossless one inside the FLAC container already is. Disc
+    an album in a pinned container into the artist's own numbering and
+    count, the same way a lossless one inside the FLAC container already
+    is. Disc
     subfolders are part of their album, not albums themselves.
 
     A container inside a container is unwrapped too. That shape is wrong
     and `rapt layout` refuses an artist that has it, but refusing is a
     message to a person and every other command still has to read the
-    shelf meanwhile. Left wrapped, an instrumentals folder sitting inside
-    the FLAC container would come back as one album holding a dozen
-    others, and `align-tags` would write "Instrumentals" as the Album of
-    every track beneath it.
+    shelf meanwhile. Left wrapped, a pinned container sitting inside the
+    FLAC container would come back as one album holding a dozen others,
+    and `align-tags` would write its name as the Album of every track
+    beneath it.
 
     Args:
         artist: The artist folder to scan.
@@ -307,27 +319,27 @@ def discover_albums(artist: Path) -> list[Path]:
     return sorted(albums, key=lambda path: path.name)
 
 
-def misplaced_instrumentals(artist: Path) -> list[Path]:
-    """Find any instrumentals container that is not at the artist's root.
+def misplaced_pinned(artist: Path) -> list[Path]:
+    """Find any pinned container that is not at the artist's root.
 
     It belongs beside the albums, not inside the FLAC container: one says
-    what a record sounds like and the other what format it is held in,
-    and nesting them says a thing neither means. Reported rather than
-    moved -- where it should go is obvious, but moving a folder full of
-    albums on the strength of its name is a person's call.
+    why a person singled a record out and the other what format it is
+    held in, and nesting them says a thing neither means. Reported rather
+    than moved -- where it should go is obvious, but moving a folder full
+    of albums on the strength of its name is a person's call.
 
     Args:
         artist: The artist folder to scan.
 
     Returns:
-        Every instrumentals container below the root, sorted by path.
+        Every pinned container below the root, sorted by path.
     """
     found: list[Path] = [
         child
         for entry in _subfolders(artist)
         if is_flac_container(entry)
         for child in _subfolders(entry)
-        if is_instrumentals_container(child)
+        if is_pinned_container(child)
     ]
     return sorted(found)
 

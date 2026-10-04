@@ -30,7 +30,7 @@ from discography_toolkit.core.layout import (
     is_artist_folder,
     is_container,
     is_flac_container,
-    misplaced_instrumentals,
+    misplaced_pinned,
     owning_folder,
 )
 from discography_toolkit.core.metadata import SUPPORTED_EXTENSIONS
@@ -1122,21 +1122,35 @@ def test_a_nested_instrumentals_container_is_still_unwrapped(tmp_path: Path) -> 
         "01. (2001) - A [FLAC]",
         "02. (2003) - B [FLAC]",
     ]
-    assert [found.name for found in misplaced_instrumentals(artist)] == ["00. Instrumentals"]
+    assert [found.name for found in misplaced_pinned(artist)] == ["00. Instrumentals"]
 
 
-def test_the_singles_pile_is_not_a_container(tmp_path: Path) -> None:
-    """The singles pile carries the same index and is an album, not bookkeeping.
+def test_any_00_folder_is_a_container_bar_singles_and_a_held_album(tmp_path: Path) -> None:
+    """The index marks a container, except where it marks an album.
 
-    Which is why the instrumentals container is matched on its literal
-    name rather than by parsing that index.
+    Numbering pins the singles pile at "00" and it is an album; a folder
+    holding tracks of its own is an album that arrived numbered from
+    zero. Read as containers, both would unwrap to nothing and their
+    tracks would sit in no album at all. Any other "00." folder is one a
+    person made, whatever they called it.
 
     Args:
         tmp_path: Pytest's per-test temporary directory.
     """
     artist: Path = tmp_path / "Artist"
     (artist / "00. Singles").mkdir(parents=True)
+    (artist / "00. DJ Mix" / "02. (2005) - Mix B").mkdir(parents=True)
+    (artist / "00. Instrumentals" / "03. (2007) - Beats").mkdir(parents=True)
+    held: Path = artist / "00. (2001) - Held"
+    held.mkdir()
+    (held / "01. Intro.flac").touch()
 
     assert not is_container(artist / "00. Singles")
-    assert is_container(artist / "00. INSTRUMENTALS")
-    assert [album.name for album in discover_albums(artist)] == ["00. Singles"]
+    assert not is_container(held)
+    assert is_container(artist / "00. DJ Mix")
+    assert [album.name for album in discover_albums(artist)] == [
+        "00. (2001) - Held",
+        "00. Singles",
+        "02. (2005) - Mix B",
+        "03. (2007) - Beats",
+    ]

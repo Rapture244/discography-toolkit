@@ -40,12 +40,11 @@ from typing import TYPE_CHECKING, Final
 from discography_toolkit.core import artwork, metadata, names
 from discography_toolkit.core.layout import (
     AUDIO_EXTENSIONS,
-    INSTRUMENTALS_NAME,
     QUALITY_TAG,
     album_tracks,
     detect_tier,
     holds_audio,
-    is_instrumentals_container,
+    is_pinned_container,
     rename,
 )
 from discography_toolkit.core.metadata import Tag
@@ -948,8 +947,8 @@ def _home_for(source: Path, destination: Path) -> Path:
     """Work out which folder of the artist's a converted album belongs in.
 
     The artist folder itself, unless the discography keeps the album in
-    the instrumentals container -- in which case the playlist keeps one
-    too, and the album goes inside it. The FLAC container is deliberately
+    a pinned container -- in which case the playlist keeps one of the
+    same name, and the album goes inside it. The FLAC container is deliberately
     not mirrored: it sorts by format, and everything in the playlist is
     one format by definition.
 
@@ -960,8 +959,8 @@ def _home_for(source: Path, destination: Path) -> Path:
     Returns:
         The folder the converted album's own folder belongs in.
     """
-    if is_instrumentals_container(source.parent):
-        return destination / INSTRUMENTALS_NAME
+    if is_pinned_container(source.parent):
+        return destination / source.parent.name
     return destination
 
 
