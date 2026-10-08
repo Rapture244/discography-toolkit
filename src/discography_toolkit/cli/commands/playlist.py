@@ -229,7 +229,7 @@ def playlist(
     # One column for the whole run: the roster below, and the progress
     # bar labels after it, so every bar starts where the names ended.
     width: int = max(cell_len(artist.name) for artist in artists)
-    _echo_found(artists, skipped, unclaimed, width)
+    _echo_found(artists, skipped, unclaimed, target, width)
 
     workable: list[Artist] = [artist for artist in artists if artist.candidates]
     wanted: int = sum(len(artist.candidates) for artist in workable)
@@ -705,6 +705,7 @@ def _echo_found(
     artists: Sequence[Artist],
     skipped: Sequence[Path],
     unclaimed: Sequence[tuple[Path, str]],
+    target: Path,
     width: int,
 ) -> None:
     """Print what the roster turned up, before anything is agreed to.
@@ -731,6 +732,10 @@ def _echo_found(
             be given to an artist. Named here rather than left to the
             fold, which never sees them: an album that reaches neither is
             an album the run simply stopped mentioning.
+        target: The playlist path. A skipped folder is shown relative to
+            it, since one can sit at any depth and its name alone does
+            not say where to look -- while the full path would repeat the
+            banner on every line.
         width: The column every artist's name is padded to. By cell
             width, not character count: a CJK name is half as many
             characters as it is columns wide, and "{:<40}" would step
@@ -770,7 +775,8 @@ def _echo_found(
             fg=typer.colors.YELLOW,
         )
         for folder in skipped:
-            typer.secho(f"      {folder.name!r}", fg=typer.colors.BRIGHT_BLACK)
+            # Quoted by hand: repr would double every Windows backslash.
+            typer.secho(f"      '{folder.relative_to(target)}'", fg=typer.colors.BRIGHT_BLACK)
 
     if unclaimed:
         typer.secho(

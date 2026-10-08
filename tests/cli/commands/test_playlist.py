@@ -319,6 +319,34 @@ def test_the_roster_is_shown_before_the_confirmation(
     assert "nothing found in the playlist" in result.output
 
 
+def test_an_unmatched_artist_folder_says_where_it_is(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """A misspelled artist two levels down is shown by its path, not its name.
+
+    The name alone was all the run printed, and the folder it named could
+    be anywhere in the playlist.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    disco: Path = tmp_path / "disco" / "Apollo Brown - [1 \u2022 1F \u2022 0L \u2022 0M]"
+    (disco / "01. (2007) - Skilled Trade [FLAC]").mkdir(parents=True)
+
+    playlist: Path = tmp_path / "playlist"
+    stray: Path = playlist / "Rap - Boom Bap" / "Modern Boom Bap" / "Appollo Brown"
+    _ = album("playlist/Rap - Boom Bap/Modern Boom Bap/Appollo Brown/Skilled Trade")
+
+    result = runner.invoke(
+        app,
+        ["playlist", "--path", str(disco), "--converted", str(playlist)],
+        input="n\n",
+    )
+
+    assert f"'{stray.relative_to(playlist)}'" in result.output
+
+
 def test_a_loose_album_matching_nothing_is_named(
     album: Callable[..., Path], tmp_path: Path
 ) -> None:
