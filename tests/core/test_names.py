@@ -32,7 +32,6 @@ from discography_toolkit.core.names import (
     strip_artist_label,
     strip_quality_tag,
     title_case,
-    title_case_filename,
     track_number,
     with_artist_label,
     wrappers_balanced,
@@ -140,9 +139,9 @@ def test_with_artist_label_settles_on_one_label(name: str) -> None:
 def test_with_artist_label_closes_a_doubled_space() -> None:
     """The artist folder is the one name nothing else tidies.
 
-    An album's is rebuilt through `clean_name` and a track's through
-    `title_case_filename`, so a doubled space in either is closed by the
-    pass that touches it. Nothing rebuilt the artist folder, so a typo
+    An album's is rebuilt through `clean_name` and a single's through
+    `single_stem`, so a doubled space in either is closed by the pass
+    that touches it. Nothing rebuilt the artist folder, so a typo
     there survived every run.
     """
     label: str = format_artist_label(29, 28, 1, 0)
@@ -1435,64 +1434,6 @@ def test_title_case_applies_english_rules_to_other_languages() -> None:
 # ==================================================================================== #
 #                                   FILENAME CASING                                    #
 # ==================================================================================== #
-@pytest.mark.parametrize(
-    ("name", "expected"),
-    [
-        ("kind of blue.flac", "Kind of Blue.flac"),
-        ("01 - so what.flac", "01 - So What.flac"),
-        # The extension is written back verbatim, not cased.
-        ("track.FLAC", "Track.FLAC"),
-        # An embedded acronym survives; full shouting normalizes.
-        ("theme from OST.mp3", "Theme From OST.mp3"),
-        ("THE MAN WITH THE HORN.wav", "The Man With the Horn.wav"),
-        # Runs of whitespace in the stem collapse.
-        ("multi   space   name.flac", "Multi Space Name.flac"),
-        # Only the last dot splits the extension.
-        ("a.b.c.flac", "A.b.c.flac"),
-        # A dotted stem that cases to itself proves the split is the last
-        # dot, not the first: a first-dot split would cap the lone "e".
-        ("e.s.p.flac", "e.s.p.flac"),
-    ],
-)
-def test_title_case_filename_cases_the_stem_only(name: str, expected: str) -> None:
-    """The stem is cased and tidied; the extension is left exactly as found.
-
-    Args:
-        name: The filename as found.
-        expected: How it should read.
-    """
-    assert title_case_filename(name) == expected
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "四人囃子.flac",  # a script with no letter case
-        "Already Cased.flac",
-        ".hidden",  # nothing but an extension
-        # A stem of only whitespace cases to nothing; the whole name is
-        # kept rather than collapsing to a bare ".flac" hidden file.
-        "   .flac",
-    ],
-)
-def test_title_case_filename_leaves_these_alone(name: str) -> None:
-    """A name with nothing to case comes back unchanged.
-
-    Args:
-        name: The filename as found.
-    """
-    assert title_case_filename(name) == name
-
-
-def test_title_case_filename_applies_english_rules_to_other_languages() -> None:
-    """The convention is English, so a German title is capitalized, not fixed.
-
-    Recorded rather than wished away: the result is capitalized rather
-    than correct, which the rename preview is there to catch.
-    """
-    assert title_case_filename("warum bist du traurig.opus") == "Warum Bist Du Traurig.opus"
-
-
 # ==================================================================================== #
 #                              MULTI-VALUED NUMBER FIELDS                              #
 # ==================================================================================== #

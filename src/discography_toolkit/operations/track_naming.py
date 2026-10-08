@@ -1,27 +1,24 @@
 # src/discography_toolkit/operations/track_naming.py
-"""Settling the filename of every audio track.
+"""Settling the filename of every single.
 
-An ordinary track is cased by the same rule as the album folder holding
-it, so "kind of blue.flac" becomes "Kind of Blue.flac". Only the stem is
-touched; the extension is left exactly as found, since every later step
-matches on it and a file that stops matching stops being tagged.
+An ordinary track keeps the name it arrived with. Its album folder
+already says what it is, and recasing its filename settled nothing a
+person wanted settled -- so it is not planned at all, and a flat list of
+tracks can be handed over without sorting it first.
 
-A single is rebuilt rather than cased. It shares one folder with every
-other single the artist released, so unlike every other track here it
-has no folder of its own saying what it is -- and its name is read out
-of its own Date and Title instead, as "(2019-05) - Some Song". That is
-the one place in the toolkit where a name comes from the tags rather
-than the tags from a name, and it is why this reads them.
+A single is rebuilt. It shares one folder with every other single the
+artist released, so unlike every other track it has no folder of its own
+saying what it is -- and its name is read out of its own Date and Title
+instead, as "(2019-05) - Some Song". That is the one place in the
+toolkit where a name comes from the tags rather than the tags from a
+name, and it is why this reads them.
 
 A single carrying no year, or no title, is left exactly as it is and
 reported. Both are a person's to fill in, and a name invented around a
 missing one would be a guess written to disk.
 
-Two tracks in one folder can only clash when their names differ by
-nothing but case or spacing -- which a case-insensitive filesystem would
-never have allowed, but a discography copied off a Linux server can carry
-all the same. Singles clash more easily: two releases of one title in
-one month settle on the same name. Renaming into a clash would have one
+Singles clash when two releases of one title in one month settle on
+the same name, or when the name one wants is already held by another. Renaming into a clash would have one
 file quietly overwrite the other, so a clash is reported and refused
 rather than applied.
 
@@ -50,7 +47,7 @@ if TYPE_CHECKING:
 # The prefix a file wears mid-rename, for the case-only two-step. Hidden,
 # and distinct enough that no track is named it, so an interrupted run
 # leaves something obvious behind rather than a plausible filename.
-_STAGING_PREFIX: str = ".__casing__"
+_STAGING_PREFIX: str = ".__track_naming__"
 
 
 # ==================================================================================== #
@@ -58,11 +55,11 @@ _STAGING_PREFIX: str = ".__casing__"
 # ==================================================================================== #
 @dataclass(frozen=True, slots=True)
 class TrackName:
-    """What one track's filename should become.
+    """What one single's filename should become.
 
     Attributes:
         track: The file as it stands.
-        new_name: The cased filename, extension included.
+        new_name: The name built from its tags, extension included.
         collision: Whether the new name is already taken in the folder,
             by a file not itself moving out of the way -- in which case
             it cannot be renamed without loss.
@@ -74,7 +71,7 @@ class TrackName:
 
     @property
     def needs_rename(self) -> bool:
-        """Whether the cased name differs from the one on disk."""
+        """Whether the built name differs from the one on disk."""
         return self.new_name != self.track.name
 
     @property
@@ -84,11 +81,11 @@ class TrackName:
 
 
 @dataclass(frozen=True, slots=True)
-class CasePlan:
+class TrackNamePlan:
     """What a run would rename, before anything is written.
 
     Attributes:
-        outcomes: One entry per track examined, in the order given.
+        outcomes: One entry per single examined, in the order given.
         undated: Singles left alone because they carry no year or no
             title to build a name from.
     """
@@ -103,12 +100,12 @@ class CasePlan:
 
     @property
     def collisions(self) -> tuple[TrackName, ...]:
-        """Tracks whose cased name is taken, which cannot be renamed."""
+        """Singles whose name is taken, which cannot be renamed."""
         return tuple(o for o in self.outcomes if o.collision)
 
 
 @dataclass(frozen=True, slots=True)
-class CaseReport:
+class TrackNameReport:
     """What happened when a plan was applied.
 
     Attributes:
@@ -126,13 +123,13 @@ class CaseReport:
 def plan(
     tracks: Sequence[Path],
     on_progress: Callable[[Path], None] | None = None,
-) -> CasePlan:
-    """Work out each track's settled name, and which names clash.
+) -> TrackNamePlan:
+    """Work out each single's settled name, and which names clash.
 
-    A track in a singles folder is rebuilt from its own tags; every
-    other is cased in place. Which it is comes from the folder holding
-    it, so a caller hands over a flat list of tracks and needs to know
-    nothing about the distinction.
+    A track in a singles folder is rebuilt from its own tags; every other
+    keeps its name and is left out of the plan. Which it is comes from the
+    folder holding it, so a caller hands over a flat list of tracks and
+    needs to know nothing about the distinction.
 
     Args:
         tracks: The audio files to examine. Discovery belongs to the
@@ -142,7 +139,7 @@ def plan(
             exists.
 
     Returns:
-        One outcome per track, in the order given, and the singles that
+        One outcome per single, in the order given, and the singles that
         could not be named.
     """
     drafts: list[tuple[Path, str]] = []
@@ -154,8 +151,6 @@ def plan(
             if stem is None:
                 undated.append(track)
             drafts.append((track, track.name if stem is None else f"{stem}{track.suffix}"))
-        else:
-            drafts.append((track, names.title_case_filename(track.name)))
         if on_progress is not None:
             on_progress(track)
 
@@ -166,7 +161,7 @@ def plan(
         TrackName(track=track, new_name=new_name, collision=track in clashing)
         for track, new_name in drafts
     )
-    return CasePlan(outcomes=outcomes, undated=tuple(undated))
+    return TrackNamePlan(outcomes=outcomes, undated=tuple(undated))
 
 
 def _single_stem(track: Path) -> str | None:
@@ -187,17 +182,17 @@ def _single_stem(track: Path) -> str | None:
 
 
 def apply(
-    case_plan: CasePlan,
+    name_plan: TrackNamePlan,
     on_progress: Callable[[Path], None] | None = None,
-) -> CaseReport:
-    """Rename every track the plan cleared, leaving clashes untouched.
+) -> TrackNameReport:
+    """Rename every single the plan cleared, leaving clashes untouched.
 
     Only `pending` is renamed -- the tracks that changed and did not
     clash -- so a clash is never applied. A rename that fails is recorded
     and the run continues.
 
     Args:
-        case_plan: A plan produced by `plan`.
+        name_plan: A plan produced by `plan`.
         on_progress: Called with each track as it is dealt with.
 
     Returns:
@@ -206,7 +201,7 @@ def apply(
     renamed: int = 0
     failures: list[tuple[Path, str]] = []
 
-    for outcome in case_plan.pending:
+    for outcome in name_plan.pending:
         detail: str | None = rename(outcome.track, outcome.target, staging_prefix=_STAGING_PREFIX)
         if detail is None:
             renamed += 1
@@ -215,7 +210,7 @@ def apply(
         if on_progress is not None:
             on_progress(outcome.track)
 
-    return CaseReport(renamed=renamed, failures=tuple(failures))
+    return TrackNameReport(renamed=renamed, failures=tuple(failures))
 
 
 # ==================================================================================== #
@@ -234,10 +229,8 @@ def _clashing(changing: Sequence[tuple[Path, str]]) -> set[Path]:
     may each hold a track of the same name without clashing.
 
     A file whose target is held by another that is itself moving away is
-    refused all the same. Casing never produces that case -- it is
-    idempotent, so a file that is changing cannot already hold a settled
-    name -- but a singles rename can, two tracks swapping names between
-    them. Refusing is the conservative answer: the alternative is
+    refused all the same -- two singles swapping names between them.
+    Refusing is the conservative answer: the alternative is
     ordering the moves and staging the cycle, for a case that means two
     singles were mislabelled.
 

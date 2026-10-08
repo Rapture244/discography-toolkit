@@ -9,8 +9,8 @@ folder half has no command of its own: nobody settles the folders and
 stops, so it lives here, in the one command that runs it.
 
 The layout half renames each album from its parts, renumbers them into
-one sequence, title-cases every track filename, files each album on the
-correct side of the FLAC container, and labels the artist with a
+one sequence, names every single from its own tags, files each album on
+the correct side of the FLAC container, and labels the artist with a
 breakdown of what it holds. The five run as a protocol, not five passes
 that could be reordered freely. Each reads what the last one wrote --
 numbering sorts on the year that naming puts at the front, the label
@@ -121,7 +121,7 @@ class ArtistResult:
         pruned: Opus albums deleted for duplicating a lossless one.
         named: Album folders renamed.
         numbered: Album folders renumbered.
-        cased: Track filenames recased.
+        singles_named: Singles renamed from their own tags.
         moved: Albums moved across the container.
         labelled: Whether the artist folder was renamed.
         failures: `(path, reason)` for each operation that failed. The
@@ -138,7 +138,7 @@ class ArtistResult:
     pruned: int
     named: int
     numbered: int
-    cased: int
+    singles_named: int
     moved: int
     labelled: bool
     failures: tuple[tuple[Path, str], ...] = ()
@@ -148,7 +148,12 @@ class ArtistResult:
     def changed(self) -> bool:
         """Whether anything about the artist changed."""
         return bool(
-            self.pruned or self.named or self.numbered or self.cased or self.moved or self.labelled
+            self.pruned
+            or self.named
+            or self.numbered
+            or self.singles_named
+            or self.moved
+            or self.labelled
         )
 
 
@@ -461,8 +466,8 @@ def _lay_out(artist: Path) -> ArtistResult:
     name_plan = naming.plan(discover_albums(artist))
     named = naming.apply(name_plan)
     numbered = numbering.apply(numbering.plan(discover_albums(artist)))
-    case_plan = track_naming.plan(find_audio_files(artist))
-    cased = track_naming.apply(case_plan)
+    single_plan = track_naming.plan(find_audio_files(artist))
+    singles_named = track_naming.apply(single_plan)
     place_plan = placement.plan(artist)
     placed = placement.apply(place_plan)
     labelled = artist_label.apply(artist_label.plan(artist))
@@ -471,7 +476,7 @@ def _lay_out(artist: Path) -> ArtistResult:
         *pruned.failures,
         *named.failures,
         *numbered.failures,
-        *cased.failures,
+        *singles_named.failures,
         *placed.failures,
     ]
     if labelled.detail is not None:
@@ -482,26 +487,26 @@ def _lay_out(artist: Path) -> ArtistResult:
         pruned=pruned.deleted,
         named=named.renamed,
         numbered=numbered.renamed,
-        cased=cased.renamed,
+        singles_named=singles_named.renamed,
         moved=placed.moved,
         labelled=labelled.renamed,
         failures=tuple(failures),
-        notices=_notices(name_plan, case_plan, place_plan),
+        notices=_notices(name_plan, single_plan, place_plan),
     )
 
 
 def _notices(
     name_plan: naming.NamePlan,
-    case_plan: track_naming.CasePlan,
+    single_plan: track_naming.TrackNamePlan,
     place_plan: placement.PlacementPlan,
 ) -> tuple[Notice, ...]:
     """Phrase everything the pass saw but would not act on.
 
-    Five things resolve to a person rather than a rule: a name claiming
+    Six things resolve to a person rather than a rule: a name claiming
     an album missing over a folder that holds audio, an album this run
-    was the first to call missing, a miscased "ep", a track whose cased
-    name is already taken, and an album blocked from moving by a folder
-    of its name. None is an error -- nothing failed -- but each leaves
+    was the first to call missing, a miscased "ep", a single whose name
+    is already taken, a single with no year or title to build one from,
+    and an album blocked from moving by a folder of its name. None is an error -- nothing failed -- but each leaves
     the shelf in a state only a person can settle, and saying nothing
     would let it pass silently.
 
@@ -512,7 +517,7 @@ def _notices(
 
     Args:
         name_plan: What naming worked out.
-        case_plan: What track casing worked out.
+        single_plan: What singles naming worked out.
         place_plan: What placement worked out.
 
     Returns:
@@ -532,11 +537,11 @@ def _notices(
             'album(s) carry a lower-case "ep" -- left as written',
         ),
         (
-            tuple(outcome.track.name for outcome in case_plan.collisions),
-            "track(s) not recased -- the cased name is already taken",
+            tuple(outcome.track.name for outcome in single_plan.collisions),
+            "single(s) not renamed -- the name is already taken",
         ),
         (
-            tuple(track.name for track in case_plan.undated),
+            tuple(track.name for track in single_plan.undated),
             "single(s) not renamed -- no year or no title to build a name from",
         ),
         (
@@ -617,7 +622,7 @@ def _phrase(result: ArtistResult) -> str:
         result: The artist's tally.
 
     Returns:
-        A comma-joined phrase, e.g. "3 named, 40 recased".
+        A comma-joined phrase, e.g. "3 named, 4 single(s) renamed".
     """
     parts: list[str] = []
     if result.pruned:
@@ -626,8 +631,8 @@ def _phrase(result: ArtistResult) -> str:
         parts.append(f"{result.named} named")
     if result.numbered:
         parts.append(f"{result.numbered} renumbered")
-    if result.cased:
-        parts.append(f"{result.cased} recased")
+    if result.singles_named:
+        parts.append(f"{result.singles_named} single(s) renamed")
     if result.moved:
         parts.append(f"{result.moved} moved")
     if result.labelled:

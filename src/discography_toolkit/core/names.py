@@ -387,8 +387,8 @@ def with_artist_label(name: str, label: str) -> str:
 
     Doubled spaces are closed while the name is in hand. Every other name
     on the shelf is tidied as it is rebuilt -- an album's through
-    `clean_name`, a track's through `title_case_filename` -- and the
-    artist folder was the one nothing touched, so a typo in it survived
+    `clean_name`, a single's through `single_stem` -- and the artist
+    folder was the one nothing touched, so a typo in it survived
     every pass and travelled into the Album Artist tag and the playlist
     folder named after it.
 
@@ -1245,32 +1245,3 @@ def _core_case(core: str) -> str | None:
     if any(char.isalpha() for char in core) and any(char.isdigit() for char in core):
         return core
     return None
-
-
-def title_case_filename(name: str) -> str:
-    """Title-case a filename's stem, leaving its extension untouched.
-
-    Only the stem is cased. The extension is written back exactly as
-    found -- ".Flac" is the same file to a case-insensitive OS but a
-    different string to every `suffix.lower()` check in the pipeline, and
-    a file that stops matching stops being tagged.
-
-    Runs of whitespace left in the stem are collapsed and its ends
-    trimmed. A stem that cases to nothing at all -- one that was only
-    punctuation -- leaves the whole name as it was, rather than producing
-    a file called just its extension.
-
-    Args:
-        name: A filename with its extension, e.g. "01 - so what.flac".
-
-    Returns:
-        The filename with its stem cased and its extension unchanged.
-    """
-    stem, dot, suffix = name.rpartition(".")
-    if not dot:
-        stem, suffix = name, ""
-
-    cased: str = _MULTI_SPACE_RE.sub(" ", title_case(stem)).strip()
-    if not cased:
-        return name
-    return f"{cased}.{suffix}" if dot else cased

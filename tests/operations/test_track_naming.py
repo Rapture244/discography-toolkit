@@ -1,10 +1,10 @@
 # tests/operations/test_track_naming.py
 """Tests for settling audio filenames.
 
-Run against real files. The casing tests need no audio content -- that
-path reads only names -- so they are made as empty files, which keeps
-the casing and the collision handling in plain view. The singles tests
-need silent FLACs, since a single's name is read out of its own tags.
+Run against real files. Ordinary tracks need no audio content -- they
+are only ever looked at, never renamed -- so they are empty files. The
+singles need silent FLACs, since a single's name is read out of its own
+tags, and every rename, clash and staging step is driven through them.
 """
 
 from __future__ import annotations
@@ -75,51 +75,44 @@ def names_on_disk(track: Path) -> list[str]:
 
 
 # ==================================================================================== #
-#                                       CASING                                         #
+#                                   ORDINARY TRACKS                                    #
 # ==================================================================================== #
-def test_a_stem_is_cased_and_the_extension_kept(album: Callable[..., list[Path]]) -> None:
-    """The name is title-cased; the extension comes back exactly as found.
+def test_an_ordinary_track_keeps_its_name(album: Callable[..., list[Path]]) -> None:
+    """A track whose album folder says what it is is not planned at all.
+
+    Lowercase, doubled spaces, shouting: whatever it arrived as stays.
 
     Args:
         album: Factory making files.
     """
-    tracks: list[Path] = album("01 - kind of blue.flac")
-
-    outcome = track_naming.plan(tracks).outcomes[0]
-
-    assert outcome.new_name == "01 - Kind of Blue.flac"
-    assert outcome.needs_rename
-
-
-def test_an_already_cased_track_is_not_pending(album: Callable[..., list[Path]]) -> None:
-    """A correctly cased name is not work.
-
-    Args:
-        album: Factory making files.
-    """
-    tracks: list[Path] = album("01 - Kind of Blue.flac")
+    tracks: list[Path] = album(
+        "01 - kind of blue.flac",
+        "02 - SO  WHAT.flac",
+        folder="01. (1959) - Kind of Blue",
+    )
 
     result = track_naming.plan(tracks)
 
-    assert result.pending == ()
-    assert not result.outcomes[0].needs_rename
+    assert result.outcomes == ()
+    assert result.undated == ()
 
 
-def test_nothing_is_written_by_planning(album: Callable[..., list[Path]]) -> None:
-    """Planning reads names and touches nothing.
+def test_an_ordinary_track_is_never_renamed(album: Callable[..., list[Path]]) -> None:
+    """Applying the plan leaves every ordinary name exactly as found.
 
     Args:
         album: Factory making files.
     """
-    tracks: list[Path] = album("01 - so what.flac")
+    tracks: list[Path] = album("01 - kind of blue.flac", folder="01. (1959) - Kind of Blue")
 
-    _ = track_naming.plan(tracks)
+    report = track_naming.apply(track_naming.plan(tracks))
 
-    assert tracks[0].name == "01 - so what.flac"
+    assert report.renamed == 0
+    assert names_on_disk(tracks[0]) == ["01 - kind of blue.flac"]
 
 
 def test_progress_is_reported_for_every_track(album: Callable[..., list[Path]]) -> None:
-    """The caller drives a display without this module knowing one exists.
+    """Every track examined announces itself, the ones left alone included.
 
     Args:
         album: Factory making files.
@@ -152,7 +145,7 @@ def singles(tmp_path: Path) -> Callable[..., list[Path]]:
 
     def build(*tracks: tuple[str, str, str], folder: str = "00. Singles") -> list[Path]:
         base: Path = tmp_path / folder
-        base.mkdir(exist_ok=True)
+        base.mkdir(parents=True, exist_ok=True)
         made: list[Path] = []
         for name, date, title in tracks:
             track: Path = base / name
@@ -178,6 +171,19 @@ def test_a_single_is_named_from_its_own_tags(singles: Callable[..., list[Path]])
     outcome = track_naming.plan(tracks).outcomes[0]
 
     assert outcome.new_name == "(2019-05) - Some Song.flac"
+
+
+def test_nothing_is_written_by_planning(singles: Callable[..., list[Path]]) -> None:
+    """Planning reads the tags and the names, and touches nothing.
+
+    Args:
+        singles: Factory making tagged singles.
+    """
+    tracks: list[Path] = singles(("whatever.flac", "2019-05", "Some Song"))
+
+    _ = track_naming.plan(tracks)
+
+    assert names_on_disk(tracks[0]) == ["whatever.flac"]
 
 
 def test_a_single_dated_to_the_year_takes_no_month(
@@ -284,69 +290,38 @@ def test_renaming_a_single_is_idempotent(singles: Callable[..., list[Path]]) -> 
     assert track_naming.plan(list(parent.iterdir())).pending == ()
 
 
-def test_an_ordinary_album_track_is_still_only_cased(
-    album: Callable[..., list[Path]],
-) -> None:
-    """The rebuild is the singles folder's alone; everything else is cased.
-
-    Args:
-        album: Factory making files.
-    """
-    tracks: list[Path] = album("01 - kind of blue.flac", folder="01. (1959) - Kind of Blue")
-
-    result = track_naming.plan(tracks)
-
-    assert result.outcomes[0].new_name == "01 - Kind of Blue.flac"
-    assert result.undated == ()
-
-
 # ==================================================================================== #
 #                                      COLLISIONS                                      #
 # ==================================================================================== #
-def test_two_names_casing_to_one_collide(album: Callable[..., list[Path]]) -> None:
-    """Two files that case to the same name cannot both take it.
-
-    One is renamed; the other is flagged, since renaming it too would
-    overwrite the first.
+def test_a_target_held_by_a_settled_file_collides(singles: Callable[..., list[Path]]) -> None:
+    """A name already on disk, not itself moving, blocks the rename.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    tracks: list[Path] = album("MILES.flac", "miles.flac")
+    tracks: list[Path] = singles(
+        ("(2019-05) - Some Song.flac", "2019-05", "Some Song"),
+        ("b.flac", "2019-05", "Some Song"),
+    )
 
     result = track_naming.plan(tracks)
 
-    assert len(result.pending) == 1
-    assert len(result.collisions) == 1
-
-
-def test_a_target_held_by_a_settled_file_collides(album: Callable[..., list[Path]]) -> None:
-    """A cased name already on disk, not itself moving, blocks the rename.
-
-    Args:
-        album: Factory making files.
-    """
-    tracks: list[Path] = album("Song.flac", "song.flac")
-
-    result = track_naming.plan(tracks)
-
-    # "Song.flac" is already correct and stays put; "song.flac" would
-    # need its name and cannot have it.
-    collided = result.collisions
-    assert len(collided) == 1
-    assert collided[0].track.name == "song.flac"
+    # The settled one stays put; "b.flac" would need its name and cannot
+    # have it.
+    assert [outcome.track.name for outcome in result.collisions] == ["b.flac"]
+    assert result.pending == ()
 
 
 def test_same_name_in_different_folders_does_not_collide(
-    album: Callable[..., list[Path]],
+    singles: Callable[..., list[Path]],
 ) -> None:
-    """A name is unique only within its folder; two albums may share one.
+    """A name is unique only within its folder; two artists may share one.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    first: list[Path] = album("kind of blue.flac", folder="one")
-    second: list[Path] = album("kind of blue.flac", folder="two")
+    first: list[Path] = singles(("a.flac", "2019", "Some Song"), folder="One/00. Singles")
+    second: list[Path] = singles(("a.flac", "2019", "Some Song"), folder="Two/00. Singles")
 
     result = track_naming.plan([*first, *second])
 
@@ -354,83 +329,75 @@ def test_same_name_in_different_folders_does_not_collide(
     assert len(result.pending) == 2
 
 
-def test_a_collision_is_left_out_of_pending(album: Callable[..., list[Path]]) -> None:
-    """A clashing track is never queued, so applying can never lose it.
+def test_a_collision_is_not_renamed(singles: Callable[..., list[Path]]) -> None:
+    """Applying touches only the safe renames; the clash is left in place.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    tracks: list[Path] = album("MILES.flac", "miles.flac")
+    tracks: list[Path] = singles(
+        ("a.flac", "2019-05", "Some Song"),
+        ("b.flac", "2019-05", "Some Song"),
+    )
 
-    pending_tracks = {o.track for o in track_naming.plan(tracks).pending}
+    _ = track_naming.apply(track_naming.plan(tracks))
 
-    assert len(pending_tracks) == 1
+    # Both files survive: one took the name, the other kept its own
+    # rather than overwrite it.
+    surviving: list[str] = names_on_disk(tracks[0])
+    assert "(2019-05) - Some Song.flac" in surviving
+    assert len(surviving) == 2
 
 
 # ==================================================================================== #
 #                                       APPLYING                                       #
 # ==================================================================================== #
-def test_applying_renames_the_files(album: Callable[..., list[Path]]) -> None:
-    """The files on disk take their cased names.
+def test_applying_renames_the_files(singles: Callable[..., list[Path]]) -> None:
+    """The files on disk take the names built from their tags.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    tracks: list[Path] = album("01 - kind of blue.flac", "02 - so what.mp3")
+    tracks: list[Path] = singles(
+        ("a.flac", "2019-05", "Some Song"),
+        ("b.flac", "2020", "Other Song"),
+    )
 
     report = track_naming.apply(track_naming.plan(tracks))
 
     assert report.renamed == 2
-    assert names_on_disk(tracks[0]) == ["01 - Kind of Blue.flac", "02 - So What.mp3"]
+    assert names_on_disk(tracks[0]) == ["(2019-05) - Some Song.flac", "(2020) - Other Song.flac"]
 
 
-def test_a_case_only_change_is_applied(album: Callable[..., list[Path]]) -> None:
+def test_a_case_only_change_is_applied(singles: Callable[..., list[Path]]) -> None:
     """A change of case alone still lands, routed through a staging name.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    tracks: list[Path] = album("MILES DAVIS.flac")
+    tracks: list[Path] = singles(("(2019-05) - some song.flac", "2019-05", "Some Song"))
 
     report = track_naming.apply(track_naming.plan(tracks))
 
     assert report.renamed == 1
-    assert names_on_disk(tracks[0]) == ["Miles Davis.flac"]
+    assert names_on_disk(tracks[0]) == ["(2019-05) - Some Song.flac"]
 
 
-def test_applying_leaves_no_staging_names(album: Callable[..., list[Path]]) -> None:
+def test_applying_leaves_no_staging_names(singles: Callable[..., list[Path]]) -> None:
     """A finished run shows only final names, no half-renamed files.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    tracks: list[Path] = album("kind of blue.flac")
+    tracks: list[Path] = singles(("(2019-05) - some song.flac", "2019-05", "Some Song"))
 
     _ = track_naming.apply(track_naming.plan(tracks))
 
     assert all(not name.startswith(".") for name in names_on_disk(tracks[0]))
 
 
-def test_a_collision_is_not_renamed(album: Callable[..., list[Path]]) -> None:
-    """Applying touches only the safe renames; the clash is left in place.
-
-    Args:
-        album: Factory making files.
-    """
-    tracks: list[Path] = album("MILES.flac", "miles.flac")
-    plan = track_naming.plan(tracks)
-
-    _ = track_naming.apply(plan)
-
-    # Both files survive: one is now "Miles.flac", the clashing one kept
-    # under its own name rather than overwritten.
-    surviving: list[str] = names_on_disk(tracks[0])
-    assert "Miles.flac" in surviving
-    assert len(surviving) == 2
-
-
 def test_a_case_only_change_routes_through_staging(
-    album: Callable[..., list[Path]], monkeypatch: pytest.MonkeyPatch
+    singles: Callable[..., list[Path]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A case-only rename goes via a staging name, not straight across.
 
@@ -439,10 +406,10 @@ def test_a_case_only_change_routes_through_staging(
     rename unambiguous on the case-insensitive filesystems this runs on.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
         monkeypatch: Pytest's attribute patcher.
     """
-    tracks: list[Path] = album("miles.flac")  # -> "Miles.flac", case only
+    tracks: list[Path] = singles(("(2019-05) - some song.flac", "2019-05", "Some Song"))
     moves: list[tuple[str, str]] = []
     real_rename = type(tracks[0]).rename
 
@@ -453,20 +420,20 @@ def test_a_case_only_change_routes_through_staging(
     monkeypatch.setattr(type(tracks[0]), "rename", spy)
     _ = track_naming.apply(track_naming.plan(tracks))
 
-    assert any(after.startswith(".__casing__") for _, after in moves)
-    assert moves[-1][1] == "Miles.flac"
+    assert any(after.startswith(".__track_naming__") for _, after in moves)
+    assert moves[-1][1] == "(2019-05) - Some Song.flac"
 
 
 def test_a_plain_change_does_not_stage(
-    album: Callable[..., list[Path]], monkeypatch: pytest.MonkeyPatch
+    singles: Callable[..., list[Path]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A change that alters more than case is a single, direct rename.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
         monkeypatch: Pytest's attribute patcher.
     """
-    tracks: list[Path] = album("kind  of  blue.flac")  # spacing changes too
+    tracks: list[Path] = singles(("whatever.flac", "2019-05", "Some Song"))
     moves: list[tuple[str, str]] = []
     real_rename = type(tracks[0]).rename
 
@@ -478,32 +445,19 @@ def test_a_plain_change_does_not_stage(
     _ = track_naming.apply(track_naming.plan(tracks))
 
     assert len(moves) == 1
-    assert not any(after.startswith(".__casing__") for _, after in moves)
+    assert not any(after.startswith(".__track_naming__") for _, after in moves)
 
 
-def test_applying_is_idempotent(album: Callable[..., list[Path]]) -> None:
-    """A second run finds every name settled and changes nothing.
-
-    Args:
-        album: Factory making files.
-    """
-    tracks: list[Path] = album("kind of blue.flac")
-    parent: Path = tracks[0].parent
-
-    _ = track_naming.apply(track_naming.plan(tracks))
-    settled: list[Path] = list(parent.iterdir())
-    second = track_naming.plan(settled)
-
-    assert second.pending == ()
-
-
-def test_a_failed_rename_is_reported(album: Callable[..., list[Path]]) -> None:
+def test_a_failed_rename_is_reported(singles: Callable[..., list[Path]]) -> None:
     """A file removed after planning fails to rename, and the run goes on.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    tracks: list[Path] = album("gone.flac", "here.flac")
+    tracks: list[Path] = singles(
+        ("gone.flac", "2019", "Gone"),
+        ("here.flac", "2020", "Here"),
+    )
     plan = track_naming.plan(tracks)
     tracks[0].unlink()
 
@@ -512,16 +466,16 @@ def test_a_failed_rename_is_reported(album: Callable[..., list[Path]]) -> None:
     assert report.renamed == 1
     assert len(report.failures) == 1
     assert report.failures[0][0] == tracks[0]
-    assert "Here.flac" in names_on_disk(tracks[1])
+    assert "(2020) - Here.flac" in names_on_disk(tracks[1])
 
 
-def test_progress_is_reported_for_every_rename(album: Callable[..., list[Path]]) -> None:
+def test_progress_is_reported_for_every_rename(singles: Callable[..., list[Path]]) -> None:
     """Every file touched announces itself, so a bar can be sized from the plan.
 
     Args:
-        album: Factory making files.
+        singles: Factory making tagged singles.
     """
-    tracks: list[Path] = album("a.flac", "b.flac")
+    tracks: list[Path] = singles(("a.flac", "2019", "A"), ("b.flac", "2020", "B"))
     plan = track_naming.plan(tracks)
     seen: list[Path] = []
 

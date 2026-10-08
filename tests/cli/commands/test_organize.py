@@ -62,7 +62,7 @@ def flac(album: Path) -> None:
     """Put a silent FLAC track in a folder, making its parents.
 
     Named "a track" rather than the shared helper's default, because one
-    test asserts the casing step turns it into "A Track.flac".
+    test asserts that lowercase name comes through untouched.
 
     Args:
         album: The album folder to fill.
@@ -103,7 +103,7 @@ def messy_artist(tmp_path: Path) -> Callable[[], Path]:
 
     def build() -> Path:
         artist: Path = tmp_path / "Miles Davis"
-        flac(artist / "(1959) - kind of blue [flac]")  # lossless in root: move in, case, tag
+        flac(artist / "(1959) - kind of blue [flac]")  # lossless in root: move in, tag
         lossy(artist / "FLAC - (56 on 65)" / "(1972) - on the corner")  # lossy in container: out
         flac(artist / "FLAC - (56 on 65)" / "(1970) - bitches brew")  # lossless: stays
         (artist / "(1980) - missing").mkdir()  # empty placeholder: marked M
@@ -331,8 +331,11 @@ def test_a_messy_artist_is_fully_laid_out(messy_artist: Callable[[], Path]) -> N
     }
 
 
-def test_track_filenames_are_cased(messy_artist: Callable[[], Path]) -> None:
-    """The casing step reaches the files inside the albums it moved.
+def test_track_filenames_are_kept(messy_artist: Callable[[], Path]) -> None:
+    """An album's tracks keep the names they arrived with, through every step.
+
+    Only a single's name is rebuilt; an ordinary track is moved with its
+    album and renamed by nothing.
 
     Args:
         messy_artist: Factory building the artist.
@@ -344,7 +347,7 @@ def test_track_filenames_are_cased(messy_artist: Callable[[], Path]) -> None:
 
     laid_out: Path = parent / "Miles Davis - [4 \u2022 2F \u2022 1L \u2022 1M]"
     tracks: set[str] = {p.name for p in laid_out.rglob("*.flac")}
-    assert "A Track.flac" in tracks
+    assert tracks == {"a track.flac"}
 
 
 def test_running_twice_settles(messy_artist: Callable[[], Path]) -> None:
