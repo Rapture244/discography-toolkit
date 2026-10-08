@@ -7,7 +7,7 @@ that a dry run writes nothing, and that the guards behave. The
 individual tag derivations have their own unit tests.
 
 Title is not among them. It is not a folder's to answer for, so it is
-left to `tags artist`, which reads it from MusicBrainz, and to
+left to `rapt musicbrainz`, which reads it from MusicBrainz, and to
 `tags title` for a file nothing has identified.
 """
 
@@ -96,7 +96,7 @@ def test_the_title_is_left_exactly_as_found(shelf: Callable[..., Path]) -> None:
 
     A messy Title used to be recased here. MusicBrainz keeps the artist's
     own capitalisation -- a title deliberately lower-cased stays that way
-    -- so recasing it on every run would undo what `tags artist` had just
+    -- so recasing it on every run would undo what `rapt musicbrainz` had just
     written.
 
     Args:

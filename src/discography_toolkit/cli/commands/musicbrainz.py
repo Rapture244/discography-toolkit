@@ -1,5 +1,5 @@
-# src/discography_toolkit/cli/commands/tags/artist.py
-"""The `rapt tags artist` command.
+# src/discography_toolkit/cli/commands/musicbrainz.py
+"""The `rapt musicbrainz` command.
 
 Writes the Artist tag -- who performed the track -- and the Title, both
 from what MusicBrainz holds for that track. The one command here whose
@@ -18,20 +18,29 @@ song. This is the other half of that distinction, and the reason the
 toolkit has kept them apart -- a rap album's tracks share one album
 artist and rarely share an artist.
 
-An album is settled by the first rung that holds, and printed when none
-do. Each rung names an edition rather than an album, because the
-thirteen-track version and the fifteen-track one are different records
-and crediting one from the other is the failure this exists to avoid:
+An album is settled by the first rung that holds, and printed with the
+reason each rung refused when none do. Each rung names an edition rather
+than an album, because the thirteen-track version and the fifteen-track
+one are different records and crediting one from the other is the
+failure this exists to avoid:
 
 1. The MusicBrainz release id, and each file's release-track id. Exact.
 2. The barcode, which names the physical product, and then each file's
    ISRC, which names the recording. Exact, and refused outright when the
    barcode turns up more than one release.
-3. The barcode, and then the track's position -- and only when the
-   folder holds exactly as many tracks as the release does, each number
-   present once. The one inferred step here, and it infers from the
-   folder being complete rather than from a name.
-4. Nothing. The album is named and left alone.
+3. Nothing. The album is named and left alone.
+
+No rung infers. Matching by running order was a third, and it was
+removed: a file's track number follows whichever edition it was ripped
+from, which need not be the one its barcode names, and nothing in the
+file can show the difference. An album no id settles is a person's to
+tag, not the tool's to guess.
+
+Every rung is one-to-one or nothing. A folder whose files name two
+releases is refused before anything is asked, and two files claiming one
+track -- the same release-track id, or ISRCs naming the same track --
+refuse the rung, since one of them is wearing another's identity and
+crediting both would write a wrong title onto it.
 """
 
 from __future__ import annotations
@@ -44,31 +53,35 @@ from collections import Counter
 from pathlib import Path  # noqa: TC003
 from typing import TYPE_CHECKING, Annotated
 
+from rich.cells import cell_len, set_cell_size
 import typer
 
 from discography_toolkit.cli.commands.tags.notices import unreadable
 from discography_toolkit.cli.console import (
-    Notice,
     echo_banner,
+    echo_notices,
     echo_result,
     make_advancer,
     make_bar,
     make_progress,
 )
 from discography_toolkit.cli.scope import confirm_or_exit, require_tracks, resolve_path
-from discography_toolkit.core import metadata, musicbrainz
+from discography_toolkit.core import metadata, musicbrainz as musicbrainz_api
+from discography_toolkit.core.layout import find_artist_folders, owning_folder
 from discography_toolkit.core.metadata import Tag
-from discography_toolkit.core.names import disc_number, track_number
+from discography_toolkit.core.names import strip_artist_label
 from discography_toolkit.operations import tagging
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from discography_toolkit.cli.console import Notice
+
 
 # ==================================================================================== #
 #                                    PUBLIC COMMAND                                    #
 # ==================================================================================== #
-def artist(
+def musicbrainz(
     path: Annotated[
         Path | None,
         typer.Option(
@@ -81,23 +94,18 @@ def artist(
             resolve_path=True,
         ),
     ] = None,
-    dry_run: Annotated[
-        bool,
-        typer.Option("--dry-run", help="Show what would change without writing."),
-    ] = False,
 ) -> None:
     """Write each track's Artist and Title from what MusicBrainz holds.
 
     Args:
         path: Folder to work beneath; prompted for if omitted.
-        dry_run: Report what would change without writing.
 
     Raises:
         typer.Exit: On an invalid path, no audio found, a user abort, or
             a completed run.
     """
     target: Path = resolve_path(path, "Path to write Artist and Title tags beneath")
-    echo_banner("Metadata: Artist", target.name)
+    echo_banner("MusicBrainz", target.name)
 
     tracks: list[Path] = require_tracks(target)
     albums: dict[Path, dict[Path, metadata.Identifiers]] = _by_album(tracks)
@@ -116,16 +124,14 @@ def artist(
             list(wanted), [Tag.ARTIST, Tag.TITLE], _wants(wanted), on_progress=writing
         )
 
-    notices: list[Notice] = [
-        notice for notice in (_refused(refused), unreadable(plan)) if notice is not None
-    ]
-    echo_result("Artist + Title", len(plan.pending), "to tag", notices)
-
-    if dry_run:
-        typer.secho("\nDry run: no changes made.", fg=typer.colors.CYAN)
-        raise typer.Exit(code=0)
-
+    _echo_albums(target, albums, refused, plan)
     pending: int = len(plan.pending)
+    typer.secho(
+        f"  {pending} to tag", fg=typer.colors.GREEN if pending else typer.colors.BRIGHT_BLACK
+    )
+    notices: list[Notice] = [notice for notice in (unreadable(plan),) if notice is not None]
+    echo_notices(notices)
+
     if not pending:
         typer.secho(
             "\nEvery identified file already carries its credit. Nothing to do.",
@@ -150,7 +156,7 @@ def artist(
 def _resolve(
     albums: Mapping[Path, Mapping[Path, metadata.Identifiers]],
     on_progress: Callable[[Path], None],
-) -> tuple[dict[Path, musicbrainz.Credited], dict[Path, str]]:
+) -> tuple[dict[Path, musicbrainz_api.Credited], dict[Path, str]]:
     """Settle every album by the first rung that holds.
 
     Args:
@@ -161,7 +167,7 @@ def _resolve(
         Each track mapped to what MusicBrainz says it is, and each album
         that could not be settled mapped to why.
     """
-    wanted: dict[Path, musicbrainz.Credited] = {}
+    wanted: dict[Path, musicbrainz_api.Credited] = {}
     refused: dict[Path, str] = {}
 
     for album, identified in albums.items():
@@ -180,176 +186,154 @@ def _resolve(
 
 def _settle(
     album: Path, identified: Mapping[Path, metadata.Identifiers]
-) -> tuple[dict[Path, musicbrainz.Credited], str]:
+) -> tuple[dict[Path, musicbrainz_api.Credited], str]:
     """Work out what each track of one album is, or why it cannot be.
 
     Args:
-        album: The album folder.
+        album: The album folder, unused beyond naming it in a refusal.
         identified: Its tracks and the ids each carries.
 
     Returns:
         Each track mapped to what MusicBrainz says it is, and the reason
         the album was refused -- empty when it was settled.
     """
-    release_id: str = _release_of(identified)
+    _ = album
+    release_id, unnamed = _release_of(identified)
     if not release_id:
-        return {}, "no MusicBrainz id and no barcode to look one up by"
+        return {}, unnamed
 
-    found, failures = musicbrainz.releases_for([release_id])
+    found, failures = musicbrainz_api.releases_for([release_id])
     if release_id in failures:
         return {}, f"MusicBrainz could not be read - {failures[release_id]}"
 
-    release: musicbrainz.Release = found[release_id]
-    for match in (_by_track_id, _by_isrc, _by_position):
-        credited = match(album, identified, release)
-        if credited:
-            return credited, ""
+    release: musicbrainz_api.Release = found[release_id]
+    refusals: list[str] = []
+    for match in (_by_track_id, _by_isrc):
+        outcome: dict[Path, musicbrainz_api.Credited] | str = match(identified, release)
+        if isinstance(outcome, str):
+            refusals.append(outcome)
+            continue
+        return outcome, ""
 
-    return {}, "no track of it could be matched to the release it names"
+    return {}, "; ".join(refusals)
 
 
-def _release_of(identified: Mapping[Path, metadata.Identifiers]) -> str:
-    """Name the release an album's files point at.
+def _release_of(identified: Mapping[Path, metadata.Identifiers]) -> tuple[str, str]:
+    """Name the one release an album's files point at, or say why there is none.
 
     The id when the files carry one, the barcode's release when they do
-    not. A barcode carried by more than one release settles nothing, and
-    comes back empty like no barcode at all.
+    not. Files naming two releases are a folder mixing editions, and are
+    refused outright rather than settled through the barcode: asking
+    about either would credit the other's files from it.
 
     Args:
         identified: An album's tracks and the ids each carries.
 
     Returns:
-        The release id, or empty when the album names none.
+        The release id and an empty reason, or an empty id and the
+        reason no release could be named.
+
+    Raises:
+        URLError: When the barcode search fails or the service refuses it.
     """
     ids: set[str] = {found.release for found in identified.values() if found.release}
-    if len(ids) == 1:
-        return next(iter(ids))
+    if len(ids) > 1:
+        return "", f"its files name {len(ids)} different releases"
+    if ids:
+        return next(iter(ids)), ""
 
     barcodes: set[str] = {found.barcode for found in identified.values() if found.barcode}
-    if len(barcodes) != 1:
-        return ""
-    return musicbrainz.release_for_barcode(next(iter(barcodes))) or ""
+    if not barcodes:
+        return "", "no MusicBrainz id or barcode"
+    if len(barcodes) > 1:
+        return "", f"its files carry {len(barcodes)} different barcodes"
+
+    barcode: str = next(iter(barcodes))
+    release_id: str | None = musicbrainz_api.release_for_barcode(barcode)
+    if release_id is None:
+        return "", f"barcode {barcode} names no single release on MusicBrainz"
+    return release_id, ""
 
 
 def _by_track_id(
-    _album: Path,
     identified: Mapping[Path, metadata.Identifiers],
-    release: musicbrainz.Release,
-) -> dict[Path, musicbrainz.Credited]:
+    release: musicbrainz_api.Release,
+) -> dict[Path, musicbrainz_api.Credited] | str:
     """Match each file by the release-track id it carries.
 
     Args:
-        _album: The album folder, unused on this rung.
-        identified: Its tracks and the ids each carries.
+        identified: An album's tracks and the ids each carries.
         release: The release they name.
 
     Returns:
-        Each track mapped to what it is, empty when any file could not
-        be matched this way.
+        Each track mapped to what it is, or why this rung refused: a file
+        whose id is not on the release, or two files carrying one id.
     """
-    by_id: dict[str, musicbrainz.Credited] = {
+    by_id: dict[str, musicbrainz_api.Credited] = {
         found.track_id: found.credited for found in release.tracks
     }
-    matched: dict[Path, musicbrainz.Credited] = {
-        track: by_id[found.track] for track, found in identified.items() if found.track in by_id
-    }
-    return matched if len(matched) == len(identified) else {}
+    carried: list[str] = [found.track for found in identified.values()]
+
+    strangers: int = sum(1 for track_id in carried if track_id not in by_id)
+    if strangers:
+        return f"{strangers} of {len(carried)} file(s) carry no release-track id of it"
+
+    doubled: int = _doubled(carried)
+    if doubled:
+        return f"{doubled} file(s) carry a release-track id another file carries too"
+
+    return {track: by_id[found.track] for track, found in identified.items()}
 
 
 def _by_isrc(
-    _album: Path,
     identified: Mapping[Path, metadata.Identifiers],
-    release: musicbrainz.Release,
-) -> dict[Path, musicbrainz.Credited]:
+    release: musicbrainz_api.Release,
+) -> dict[Path, musicbrainz_api.Credited] | str:
     """Match each file by the ISRC of the recording it holds.
 
     An ISRC shared by two tracks of one release -- the same recording
-    listed twice -- is dropped rather than picked between.
+    listed twice -- is dropped rather than picked between, so a file
+    carrying it is one this rung cannot place.
 
     Args:
-        _album: The album folder, unused on this rung.
-        identified: Its tracks and the ids each carries.
+        identified: An album's tracks and the ids each carries.
         release: The release they name.
 
     Returns:
-        Each track mapped to what it is, empty when any file could not
-        be matched this way.
+        Each track mapped to what it is, or why this rung refused: a file
+        whose ISRC names no single track of it, or two files naming one.
     """
-    seen: Counter[str] = Counter(isrc for found in release.tracks for isrc in found.isrcs)
-    by_isrc: dict[str, musicbrainz.Credited] = {
-        isrc: found.credited for found in release.tracks for isrc in found.isrcs if seen[isrc] == 1
+    listed: Counter[str] = Counter(isrc for found in release.tracks for isrc in found.isrcs)
+    by_isrc: dict[str, musicbrainz_api.ReleaseTrack] = {
+        isrc: found for found in release.tracks for isrc in found.isrcs if listed[isrc] == 1
     }
-    matched: dict[Path, musicbrainz.Credited] = {
-        track: by_isrc[found.isrc] for track, found in identified.items() if found.isrc in by_isrc
-    }
-    return matched if len(matched) == len(identified) else {}
+    carried: list[str] = [found.isrc for found in identified.values()]
+
+    strangers: int = sum(1 for isrc in carried if isrc not in by_isrc)
+    if strangers:
+        return f"{strangers} of {len(carried)} file(s) carry no ISRC naming one track of it"
+
+    # Two ISRCs can name one track -- a recording holds several -- so the
+    # claim is checked on the track they land on, not on the code.
+    doubled: int = _doubled([by_isrc[isrc].track_id for isrc in carried])
+    if doubled:
+        return f"{doubled} file(s) name by ISRC a track another file names too"
+
+    return {track: by_isrc[found.isrc].credited for track, found in identified.items()}
 
 
-def _by_position(
-    album: Path,
-    identified: Mapping[Path, metadata.Identifiers],
-    release: musicbrainz.Release,
-) -> dict[Path, musicbrainz.Credited]:
-    """Match each file by its place in the running order.
-
-    The one inferred rung, and it infers from the folder rather than from
-    a name: when the folder holds exactly as many tracks as the release,
-    and every position is present once on both sides, there is only one
-    way to lay them against each other. Any other shape -- a track
-    missing, a number repeated, a bonus track the release does not have
-    -- and the mapping stops being forced, so it is refused.
+def _doubled(claims: Sequence[str]) -> int:
+    """Count the files whose claim another file makes too.
 
     Args:
-        album: The album folder, unused beyond naming the refusal.
-        identified: Its tracks and the ids each carries.
-        release: The release they name.
+        claims: One claim per file, in any order.
 
     Returns:
-        Each track mapped to what it is, empty when the two sides do not
-        line up exactly.
+        How many files share their claim with at least one other -- both
+        of a pair counted, since neither can be told from the other.
     """
-    _ = album
-    if len(release.tracks) != len(identified):
-        return {}
-
-    by_place: dict[tuple[int, int], musicbrainz.Credited] = {
-        (found.disc, found.position): found.credited for found in release.tracks
-    }
-    if len(by_place) != len(release.tracks):
-        return {}
-
-    matched: dict[Path, musicbrainz.Credited] = {}
-    for track in identified:
-        place: tuple[int, int] | None = _place_of(track)
-        if place is None or place not in by_place:
-            return {}
-        matched[track] = by_place[place]
-
-    return matched
-
-
-def _place_of(track: Path) -> tuple[int, int] | None:
-    """Read one file's place in the running order, from its own tags.
-
-    Args:
-        track: The audio file to read.
-
-    Returns:
-        `(disc, position)`, or `None` when the position is missing or is
-        not a number. A file carrying no disc is on disc one, a
-        single-disc album being the ordinary case and the tag cleared
-        for it.
-    """
-    try:
-        current: dict[Tag, str] = metadata.read(track, [Tag.DISC, Tag.TRACK])
-    except Exception:  # noqa: BLE001 - an unreadable file refuses the rung, not the run
-        return None
-
-    position: str | None = track_number(current.get(Tag.TRACK, ""))
-    if position is None:
-        return None
-    disc: str | None = disc_number(current.get(Tag.DISC, ""))
-    return int(disc or 1), int(position)
+    counts: Counter[str] = Counter(claims)
+    return sum(count for count in counts.values() if count > 1)
 
 
 # ==================================================================================== #
@@ -380,7 +364,7 @@ def _by_album(tracks: Sequence[Path]) -> dict[Path, dict[Path, metadata.Identifi
     return albums
 
 
-def _wants(answered: Mapping[Path, musicbrainz.Credited]) -> tagging.Desired:
+def _wants(answered: Mapping[Path, musicbrainz_api.Credited]) -> tagging.Desired:
     """Build the value function: each track's own credit and title.
 
     Both come from the one response, so asking for the title costs no
@@ -395,7 +379,7 @@ def _wants(answered: Mapping[Path, musicbrainz.Credited]) -> tagging.Desired:
     """
 
     def desired(track: Path, _current: Mapping[Tag, str]) -> Mapping[Tag, str]:
-        credited: musicbrainz.Credited | None = answered.get(track)
+        credited: musicbrainz_api.Credited | None = answered.get(track)
         if credited is None:
             return {}
         return {Tag.ARTIST: credited.artist, Tag.TITLE: credited.title}
@@ -406,25 +390,56 @@ def _wants(answered: Mapping[Path, musicbrainz.Credited]) -> tagging.Desired:
 # ==================================================================================== #
 #                                      RENDERING                                       #
 # ==================================================================================== #
-def _refused(refused: Mapping[Path, str]) -> Notice | None:
-    """Name the albums no rung could settle, and why.
+def _echo_albums(
+    target: Path,
+    albums: Mapping[Path, Mapping[Path, metadata.Identifiers]],
+    refused: Mapping[Path, str],
+    plan: tagging.TagPlan,
+) -> None:
+    """Print one line per album, under its artist, before anything is agreed to.
 
-    Named by folder rather than by file, and with the reason, because
-    the reasons send you to different places: no id at all is Picard's
-    job, a barcode matching several releases is one to pick by hand, and
-    a track count that differs means the folder and the release are not
-    the same record.
+    Each says what the album comes to: how many of its files would be
+    written, that it is already correct, or why it was refused. The
+    refusals send you to different places -- no id at all is Picard's
+    job, a barcode matching several releases is one to pick by hand, a
+    folder naming two releases holds two editions, and two files claiming
+    one track means a tag was copied onto the wrong file -- so each
+    carries its reason rather than being counted.
+
+    An album is named relative to its artist, so one inside the FLAC
+    container or a "00." folder says so, and the artist by its name
+    alone, the count label being noise here.
 
     Args:
-        refused: Each album folder mapped to why it was refused.
-
-    Returns:
-        The notice, or `None` when every album was settled.
+        target: The path the run was given.
+        albums: Each album folder mapped to its tracks and their ids.
+        refused: Each album no rung settled, mapped to why.
+        plan: What the tag pass would write.
     """
-    if not refused:
-        return None
+    artists: list[Path] = find_artist_folders(target)
+    pending: Counter[Path] = Counter(outcome.path.parent for outcome in plan.pending)
 
-    return Notice(
-        summary=f"{len(refused)} album(s) could not be matched to a release",
-        details=tuple(f"{album.name!r} -- {reason}" for album, reason in sorted(refused.items())),
-    )
+    grouped: dict[Path | None, list[Path]] = {}
+    for album in sorted(albums):
+        grouped.setdefault(owning_folder(album, artists), []).append(album)
+
+    labels: dict[Path, str] = {
+        album: str(album.relative_to(artist)) if artist else album.name
+        for artist, held in grouped.items()
+        for album in held
+    }
+    width: int = max(cell_len(label) for label in labels.values())
+
+    for artist, held in grouped.items():
+        heading: str = (strip_artist_label(artist.name) or artist.name) if artist else target.name
+        typer.secho(f"\n  {heading}", fg=typer.colors.CYAN, bold=True)
+        for album in held:
+            files: int = len(albums[album])
+            label: str = set_cell_size(labels[album], width)
+            if album in refused:
+                typer.secho(f"    {label}  refused: {refused[album]}", fg=typer.colors.YELLOW)
+            elif pending[album]:
+                typer.secho(f"    {label}  {pending[album]}/{files} to tag", fg=typer.colors.GREEN)
+            else:
+                typer.secho(f"    {label}  already correct ({files})", fg=typer.colors.BRIGHT_BLACK)
+    typer.echo()

@@ -11,7 +11,7 @@ album's name, the cover from the image beside the tracks.
 Two tags are left out, each because a folder cannot answer for it.
 Nothing in the structure says what a record sounds like, so genre stays a
 separate, deliberate `rapt tags genre` with a value given by hand. And
-nothing in it says how a song's title is spelled -- `rapt tags artist`
+nothing in it says how a song's title is spelled -- `rapt musicbrainz`
 reads that from MusicBrainz, which keeps the artist's own capitalisation,
 and a pass recasing it here would undo that on every run. A file no
 tagger has identified is recased by `rapt tags title` instead.
@@ -110,7 +110,7 @@ def align_tags(
         ),
     ] = None,
 ) -> None:
-    """Write every folder-derived tag -- covers, album, artist, year, title.
+    """Write every folder-derived tag -- covers, album, album artist, year, track, disc.
 
     Args:
         path: Folder to align beneath; prompted for if omitted.
@@ -142,9 +142,8 @@ def align_tags(
             f"\nForcing Album Artist = {credit!r} on every track under {target.name!r}.",
             fg=typer.colors.YELLOW,
         )
-    confirm_or_exit(
-        f"\nAlign tags beneath {target.name!r}? Settles covers, then album, artist, year, title."
-    )
+    settles: str = "covers, then album, album artist, year, track, disc"
+    confirm_or_exit(f"\nAlign tags beneath {target.name!r}? Settles {settles}.")
 
     typer.echo()
     cover_report, tag_report, disc_report = run(albums, tracks, artists, credit)

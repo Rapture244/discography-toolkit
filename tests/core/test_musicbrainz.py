@@ -3,16 +3,19 @@
 
 The fetching is not exercised -- a test that needs the network is a test
 that fails on a train. What is exercised is everything after it: how a
-credit's parts and join phrases become one string, and the three handles
-onto a track that the matching ladder above chooses between.
+credit's parts and join phrases become one string, the two handles onto
+a track that the matching ladder above chooses between, and when a
+barcode names a release.
 """
 
 from __future__ import annotations
 
+from discography_toolkit.core import musicbrainz
 from discography_toolkit.core.musicbrainz import (
     Credited,
     _tracks_of,  # pyright: ignore[reportPrivateUsage]
     flatten,
+    release_for_barcode,
 )
 
 import pytest
@@ -143,40 +146,34 @@ def test_a_track_carries_the_isrcs_of_its_recording() -> None:
     assert release.tracks[1].isrcs == frozenset()
 
 
-def test_the_discs_of_a_set_keep_their_own_numbering() -> None:
-    """Position alone is not a handle: two discs both start at one.
+# ==================================================================================== #
+#                                       BARCODES                                       #
+# ==================================================================================== #
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [
+        ([{"id": "r1", "barcode": "0602547"}], "r1"),
+        # A near barcode is a different product: one leading zero apart.
+        ([{"id": "r1", "barcode": "602547"}], None),
+        ([{"id": "r1"}], None),
+        ([{"id": "r1", "barcode": "0602547"}, {"id": "r2", "barcode": "0602547"}], None),
+        ([], None),
+    ],
+)
+def test_a_barcode_names_a_release_only_exactly_and_alone(
+    monkeypatch: pytest.MonkeyPatch, found: list[dict[str, str]], expected: str | None
+) -> None:
+    """One result, carrying the very barcode asked about, or nothing.
 
-    The position rung matches on `(disc, position)` for exactly this
-    reason -- a box set whose second disc restarts the count would
-    otherwise credit every track of it from the first.
+    Args:
+        monkeypatch: Pytest's attribute patcher, standing in for the network.
+        found: What the search answers with.
+        expected: The release id that should come back.
     """
-    release = _tracks_of(
-        {
-            "media": [
-                {
-                    "position": 1,
-                    "tracks": [
-                        {
-                            "id": "a",
-                            "title": "One",
-                            "position": 1,
-                            "artist-credit": [{"name": "Nujabes"}],
-                        }
-                    ],
-                },
-                {
-                    "position": 2,
-                    "tracks": [
-                        {
-                            "id": "b",
-                            "title": "Two",
-                            "position": 1,
-                            "artist-credit": [{"name": "Nujabes"}],
-                        }
-                    ],
-                },
-            ]
-        }
-    )
 
-    assert [(track.disc, track.position) for track in release.tracks] == [(1, 1), (2, 1)]
+    def fetch(_url: str) -> object:
+        return {"releases": found}
+
+    monkeypatch.setattr(musicbrainz, "_fetch", fetch)
+
+    assert release_for_barcode("0602547") == expected

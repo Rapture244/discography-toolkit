@@ -98,7 +98,6 @@ _Track = TypedDict(
     {
         "id": str,
         "title": str,
-        "position": int,
         "recording": "_Recording",
         "artist-credit": "list[_Credit]",
     },
@@ -109,7 +108,6 @@ _Track = TypedDict(
 class _Medium(TypedDict, total=False):
     """One disc of a release."""
 
-    position: int
     tracks: list[_Track]
 
 
@@ -142,26 +140,22 @@ class Credited:
 
 @dataclass(frozen=True, slots=True)
 class ReleaseTrack:
-    """One track of a release, and every handle onto it.
+    """One track of a release, and both handles onto it.
 
-    Three handles because a file rarely carries all three. The track id
-    is the exact one. The ISRCs name the recording, which finds the track
-    once the release is known. The position is the last resort, and only
-    trustworthy when the folder and the release agree on how many tracks
-    there are.
+    Two because a file rarely carries both. The track id is the exact
+    one. The ISRCs name the recording, which finds the track once the
+    release is known. Its place in the running order is deliberately not
+    kept: a file's track number follows whichever edition it was ripped
+    from, so it is no handle at all.
 
     Attributes:
         track_id: The MusicBrainz release-track id.
         isrcs: Every ISRC the recording carries, often none.
-        disc: Which disc of the release, counting from one.
-        position: Which track of that disc, counting from one.
         credited: What MusicBrainz says the track is.
     """
 
     track_id: str
     isrcs: frozenset[str]
-    disc: int
-    position: int
     credited: Credited
 
 
@@ -221,6 +215,11 @@ def release_for_barcode(barcode: str) -> str | None:
     are ignored and the count is read instead, because a best guess among
     editions is the thing this whole command refuses to make.
 
+    The one result is then held to the barcode itself. A search answers
+    with what it judges closest, not only with exact hits, so a lone
+    result is taken only when the barcode it carries is the one asked
+    about, character for character -- a near one is a different product.
+
     Args:
         barcode: The barcode as the file carries it.
 
@@ -235,7 +234,7 @@ def release_for_barcode(barcode: str) -> str | None:
     """
     payload = cast("_Found", _fetch(f"{_SEARCH}{_quoted(barcode)}"))
     releases: list[dict[str, str]] = payload.get("releases", [])
-    if len(releases) != 1:
+    if len(releases) != 1 or releases[0].get("barcode") != barcode:
         return None
     return releases[0].get("id") or None
 
@@ -346,8 +345,8 @@ def _tracks_of(payload: object) -> Release:
     """Read one release's tracks, with every handle onto each.
 
     Keyed on nothing here: the caller decides which handle to match on,
-    and it needs the whole list to check a track count before trusting a
-    position.
+    and needs the whole list to tell a track missing from one claimed
+    twice.
 
     Args:
         payload: A release as MusicBrainz returned it.
@@ -358,8 +357,8 @@ def _tracks_of(payload: object) -> Release:
     release = cast("_Release", payload)
     found: list[ReleaseTrack] = []
 
-    for disc, medium in enumerate(release.get("media", []), start=1):
-        for position, track in enumerate(medium.get("tracks", []), start=1):
+    for medium in release.get("media", []):
+        for track in medium.get("tracks", []):
             track_id: str = track.get("id", "")
             artist: str = flatten(track.get("artist-credit", []))
             title: str = track.get("title", "").strip()
@@ -369,8 +368,6 @@ def _tracks_of(payload: object) -> Release:
                 ReleaseTrack(
                     track_id=track_id,
                     isrcs=frozenset(track.get("recording", {}).get("isrcs", [])),
-                    disc=medium.get("position", disc),
-                    position=track.get("position", position),
                     credited=Credited(artist=artist, title=title),
                 )
             )

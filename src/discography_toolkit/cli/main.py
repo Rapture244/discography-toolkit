@@ -18,7 +18,14 @@ from __future__ import annotations
 
 import typer
 
-from discography_toolkit.cli.commands import align_tags, listing, organize, playlist, tags
+from discography_toolkit.cli.commands import (
+    align_tags,
+    listing,
+    musicbrainz,
+    organize,
+    playlist,
+    tags,
+)
 
 # ==================================================================================== #
 #                                      TYPER APP                                       #
@@ -64,7 +71,7 @@ app.add_typer(listing.app, name="list")
 # genre aside.
 _ = app.command(
     name="align-tags",
-    help="Write every folder-derived tag -- album, artist, year, title, cover.",
+    help="Write every folder-derived tag -- album, album artist, year, track, disc, cover.",
 )(align_tags.align_tags)
 
 # The whole job in one: the layout pass, then align-tags. The folder half
@@ -82,3 +89,12 @@ _ = app.command(
     name="playlist",
     help="Fold converted albums into a playlist mirroring the discography.",
 )(playlist.playlist)
+
+# The one command that leaves the shelf: it asks MusicBrainz about the
+# ids a tagger left in the files. A tag command by what it writes, but
+# kept out of `tags` so that going to the network is never hidden one
+# level down in the help.
+_ = app.command(
+    name="musicbrainz",
+    help="Write Title and Artist from MusicBrainz, by the IDs Picard left in the files.",
+)(musicbrainz.musicbrainz)
