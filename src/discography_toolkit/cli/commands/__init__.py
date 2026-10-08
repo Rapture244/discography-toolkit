@@ -8,9 +8,9 @@ printing, and `core` answers questions without deciding anything -- so
 what is left here is the policy, which is the part that differs per
 command and belongs where the command is.
 
-`layout` is the clearest case: the five folder steps could be reordered
-by anyone reading them, and the fact that they cannot be is written
-down here rather than in any of them.
+`organize` is the clearest case: the five folder steps of its layout
+half could be reordered by anyone reading them, and the fact that they
+cannot be is written down there rather than in any of them.
 """
 
 from __future__ import annotations

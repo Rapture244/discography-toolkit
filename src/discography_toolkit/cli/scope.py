@@ -7,7 +7,7 @@ same way when it is omitted. Then what lies beneath it -- which artists
 the run spans, which albums, which tracks -- and the refusal, in the same
 words each time, when the answer is empty.
 
-Written per command those refusals drift: one says "run the layout pass
+Written per command those refusals drift: one says "run `rapt organize`
 first" and the next forgets to say it at all.
 
 The last refusal is the person's rather than the shelf's -- a
@@ -181,7 +181,7 @@ def require_albums(target: Path) -> list[Path]:
         err=True,
     )
     typer.secho(
-        "Run the layout pass first -- albums are recognized through their artist.",
+        "Run `rapt organize` first -- albums are recognized through their artist.",
         fg=typer.colors.RED,
         err=True,
     )

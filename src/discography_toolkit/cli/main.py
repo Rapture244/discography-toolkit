@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import typer
 
-from discography_toolkit.cli.commands import align_tags, layout, listing, organize, playlist, tags
+from discography_toolkit.cli.commands import align_tags, listing, organize, playlist, tags
 
 # ==================================================================================== #
 #                                      TYPER APP                                       #
@@ -55,22 +55,20 @@ app.add_typer(tags.app, name="tags")
 # and a rewrite should not be one letter apart on the command line.
 app.add_typer(listing.app, name="list")
 
-# The one exception is a bare command, not a group: layout is a single
-# protocol, not a family of verbs, so it reads as one on `rapt --help`.
-_ = app.command(
-    name="layout",
-    help="Rename, renumber, recase, file, and label a discography's folders.",
-)(layout.layout)
-
-# The tag counterpart to layout: it settles the folders, this settles the
-# tags to match them -- every one the structure determines, genre aside.
+# The exceptions are bare commands, not groups: each is a single
+# protocol rather than a family of verbs, so it reads as one on
+# `rapt --help`.
+#
+# The tag half of organize, on its own: the folders are settled, this
+# settles the tags to match them -- every one the structure determines,
+# genre aside.
 _ = app.command(
     name="align-tags",
     help="Write every folder-derived tag -- album, artist, year, title, cover.",
 )(align_tags.align_tags)
 
-# The whole job in one: layout then align-tags, the app's tagline as a
-# command. It sits first because it is the one most people want.
+# The whole job in one: the layout pass, then align-tags. The folder half
+# has no command of its own -- nobody settles the folders and stops.
 _ = app.command(
     name="organize",
     help="Lay out the folders and then write every folder-derived tag.",

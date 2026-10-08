@@ -195,7 +195,7 @@ def is_pinned_container(folder: Path) -> bool:
     zero, whose tracks would otherwise sit in no album at all.
 
     Recognised wherever it is found rather than at the artist's root
-    alone. It belongs at the root, and `rapt layout` refuses an artist
+    alone. It belongs at the root, and `rapt organize` refuses an artist
     holding one anywhere else -- but refusing is a message to a person,
     and until they act on it every other command still has to read the
     shelf. Recognised only at the root, one sitting inside the FLAC
@@ -295,7 +295,7 @@ def discover_albums(artist: Path) -> list[Path]:
     subfolders are part of their album, not albums themselves.
 
     A container inside a container is unwrapped too. That shape is wrong
-    and `rapt layout` refuses an artist that has it, but refusing is a
+    and `rapt organize` refuses an artist that has it, but refusing is a
     message to a person and every other command still has to read the
     shelf meanwhile. Left wrapped, a pinned container sitting inside the
     FLAC container would come back as one album holding a dozen others,

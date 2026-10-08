@@ -1,12 +1,12 @@
 # src/discography_toolkit/cli/commands/align_tags.py
 """The `rapt align-tags` command.
 
-Where `rapt layout` settles the folders and filenames, this settles the
-tags to match them. Once the layout has run, the structure is the
-canonical form of the collection, and every tag it can answer for is read
-straight off it: the Album from the album folder, the Album Artist from
-the artist folder, the Date from the year in the album's name, the cover
-from the image beside the tracks.
+Where the layout pass of `rapt organize` settles the folders and
+filenames, this settles the tags to match them. Once the layout has run,
+the structure is the canonical form of the collection, and every tag it
+can answer for is read straight off it: the Album from the album folder,
+the Album Artist from the artist folder, the Date from the year in the
+album's name, the cover from the image beside the tracks.
 
 Two tags are left out, each because a folder cannot answer for it.
 Nothing in the structure says what a record sounds like, so genre stays a

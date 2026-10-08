@@ -1105,7 +1105,7 @@ def test_an_instrumentals_container_is_unwrapped_like_the_flac_one(tmp_path: Pat
 def test_a_nested_instrumentals_container_is_still_unwrapped(tmp_path: Path) -> None:
     """The shape is wrong, but reading it wrongly is worse than reporting it.
 
-    `rapt layout` refuses the artist so a person moves it. Until they do,
+    `rapt organize` refuses the artist so a person moves it. Until they do,
     every other command still has to read the shelf -- and left wrapped,
     this comes back as one album holding a dozen others, which is how
     align-tags would write "Instrumentals" as the Album of every track

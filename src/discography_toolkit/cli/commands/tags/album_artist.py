@@ -103,7 +103,7 @@ def album_artist(
             err=True,
         )
         typer.secho(
-            "Run the layout pass first -- it writes the count label this reads from.",
+            "Run `rapt organize` first -- it writes the count label this reads from.",
             fg=typer.colors.RED,
             err=True,
         )

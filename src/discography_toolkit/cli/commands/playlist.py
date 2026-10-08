@@ -40,7 +40,7 @@ then name a singles collection's files after the discography's, then
 write a cover.jpg from the art the tracks carry. That order is why
 there is no dry run -- a preview of the tag pass would describe folders
 that do not exist yet -- so the fold alone is shown before a single
-confirmation, as `layout` and `organize` have.
+confirmation, as `organize` has.
 """
 
 from __future__ import annotations
@@ -199,7 +199,7 @@ def playlist(
             err=True,
         )
         typer.secho(
-            "Run the layout pass first -- it writes the label this reads from.",
+            "Run `rapt organize` first -- it writes the label this reads from.",
             fg=typer.colors.RED,
             err=True,
         )

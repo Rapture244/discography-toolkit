@@ -383,8 +383,9 @@ def echo_notices(notices: Sequence[Notice]) -> None:
     """Print what a pass saw but would not act on, nested under its line.
 
     Three levels: the result above, the notice, and the things it names.
-    Shared with `layout`, which reports per artist rather than per pass
-    and so has no result line of its own to hang them from.
+    Shared with the layout half of `organize`, which reports per artist
+    rather than per pass and so has no result line of its own to hang
+    them from.
 
     Args:
         notices: What the pass saw, already phrased and counted.
