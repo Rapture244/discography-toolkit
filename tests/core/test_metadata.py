@@ -31,7 +31,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 import soundfile as sf
 
-from discography_toolkit.core import artwork
+from discography_toolkit.core import artwork, metadata as metadata_module
 from discography_toolkit.core.metadata import (
     # The two tables are the subject of the dispatch tests below, and
     # there is no public reading of "does Album Artist have an APEv2
@@ -48,6 +48,7 @@ from discography_toolkit.core.metadata import (
     read,
     read_cover,
     read_cover_marked,
+    read_once,
     supports_cover,
     uninterrupted,
     write,
@@ -845,6 +846,86 @@ def test_several_unlabelled_pictures_are_no_cover(
     seed_back_cover(track, artwork_bytes(seed=2), kind=UNLABELLED)
 
     assert read_cover(track) is None
+
+
+# ==================================================================================== #
+#                                      READ ONCE                                       #
+# ==================================================================================== #
+def test_read_once_opens_a_file_once(
+    make_track: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tags and cover, read three times, cost one open inside the block.
+
+    And every read opens again outside it, which is how every other
+    command still runs.
+
+    Args:
+        make_track: Factory building an audio file.
+        monkeypatch: Pytest's patching fixture.
+    """
+    track: Path = make_track(".opus")
+    opened: list[Path] = []
+    real = metadata_module._open  # pyright: ignore[reportPrivateUsage]
+
+    def counting(path: Path, family: Family) -> object:
+        opened.append(path)
+        return real(path, family)
+
+    monkeypatch.setattr(metadata_module, "_open", counting)
+
+    with read_once():
+        _ = read(track, [Tag.TITLE])
+        _ = read_cover_marked(track)
+        _ = read(track, [Tag.ALBUM])
+    assert opened == [track]
+
+    _ = read(track, [Tag.TITLE])
+    assert opened == [track, track]
+
+
+@pytest.mark.parametrize("extension", COVERABLE)
+def test_a_write_inside_read_once_is_read_back(
+    make_track: Callable[[str], Path], extension: str
+) -> None:
+    """A pass after a write sees what was written, not what was kept.
+
+    Args:
+        make_track: Factory building an audio file.
+        extension: The format under test.
+    """
+    track: Path = make_track(extension)
+    art = artwork.read(artwork_bytes(seed=1))
+    assert art is not None
+
+    with read_once():
+        assert read(track, [Tag.TITLE])[Tag.TITLE] == ""
+        assert read_cover(track) is None
+
+        write(track, {Tag.TITLE: "Mobius"})
+        write_cover(track, art)
+
+        assert read(track, [Tag.TITLE])[Tag.TITLE] == "Mobius"
+        assert read_cover(track) == art
+
+
+def test_a_change_made_elsewhere_inside_read_once_is_read_back(
+    make_track: Callable[[str], Path],
+) -> None:
+    """A file changed by something else is read afresh, not served stale.
+
+    Args:
+        make_track: Factory building an audio file.
+    """
+    track: Path = make_track(".flac")
+
+    with read_once():
+        assert read(track, [Tag.TITLE])[Tag.TITLE] == ""
+
+        elsewhere = FLAC(track)
+        elsewhere["title"] = "Ego"
+        elsewhere.save()
+
+        assert read(track, [Tag.TITLE])[Tag.TITLE] == "Ego"
 
 
 @pytest.mark.parametrize(

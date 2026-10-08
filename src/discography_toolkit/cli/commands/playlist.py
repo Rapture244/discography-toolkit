@@ -71,7 +71,7 @@ from discography_toolkit.core.layout import (
     discover_albums,
     find_artist_folders,
 )
-from discography_toolkit.core.metadata import Tag
+from discography_toolkit.core.metadata import Tag, read_once
 from discography_toolkit.core.names import album_title, strip_artist_label
 from discography_toolkit.operations import discs, playlist as folding, tagging
 
@@ -452,10 +452,14 @@ def _sync(
     placed: list[folding.Match] = [match for match in fold_plan.matches if match.target.is_dir()]
     settled: list[Path] = sorted({match.target for match in placed})
 
-    tagged, tag_notices, tag_failures = _write_tags(placed, advance)
-    prefixed, disc_failures = _prefix_discs(settled)
-    renamed, name_notices, name_failures = _rename_singles(placed)
-    covered, art_notices, art_failures = _write_covers(settled, advance)
+    # One open per file across the four passes, where each used to open
+    # every track again. Per artist, so what is held stays one artist's
+    # worth of embedded art.
+    with read_once():
+        tagged, tag_notices, tag_failures = _write_tags(placed, advance)
+        prefixed, disc_failures = _prefix_discs(settled)
+        renamed, name_notices, name_failures = _rename_singles(placed)
+        covered, art_notices, art_failures = _write_covers(settled, advance)
 
     return Synced(
         name=artist.name,

@@ -228,6 +228,11 @@ _FRONT_COVER: Final[int] = 3
 _UNLABELLED: Final[int] = 0
 
 
+# The open files `read_once` is holding, innermost scope last. Empty
+# outside any scope, which is how every caller but a sync runs.
+_HELD: Final[list[dict[Path, tuple[tuple[int, int], object]]]] = []
+
+
 class UnsupportedFormatError(ValueError):
     """Raised for a file this module has no tagging mechanism for."""
 
@@ -305,6 +310,42 @@ def uninterrupted() -> Generator[None]:
             raise KeyboardInterrupt
 
 
+@contextmanager
+def read_once() -> Generator[None]:
+    """Open each file at most once for reading, for the length of the block.
+
+    A sync reads one track from several passes -- pairing, comparing,
+    the disc pass, the cover pass -- and each used to open and parse it
+    again. Inside this block the first read keeps the opened file, and
+    every later read of that path, tags or cover, is answered from it.
+
+    A kept file is used only while it still is the file on disk. Its
+    size and modification time are checked on every read and a mismatch
+    reads it afresh, and `write` and `write_cover` drop it outright, so
+    a pass that runs after a write sees what was written. A renamed file
+    is a new path and is simply read again.
+
+    ponytail: the check is size and modification time, not content. A
+    different file moved onto a kept path with both identical would be
+    answered from the old one. Nothing inside a sync moves a file onto a
+    name it has read, so the ceiling is a second program doing so in the
+    same moment; the upgrade would be hashing, at the cost of the very
+    reads this saves.
+
+    Scoped rather than permanent because a kept file holds its embedded
+    art: one artist's worth is a few hundred megabytes at most, a whole
+    shelf's would not be.
+
+    Yields:
+        Nothing; reads inside the block share their opens.
+    """
+    _HELD.append({})
+    try:
+        yield
+    finally:
+        _ = _HELD.pop()
+
+
 def read(path: Path, tags: Iterable[Tag]) -> dict[Tag, str]:
     """Read tags from a file.
 
@@ -330,7 +371,7 @@ def read(path: Path, tags: Iterable[Tag]) -> dict[Tag, str]:
         UnsupportedFormatError: If the file's format is not supported.
     """
     family: Family = family_of(path)
-    audio = _open(path, family)
+    audio = _loaded(path, family)
     return {tag: _read_one(audio, family, tag) for tag in tags}
 
 
@@ -362,8 +403,11 @@ def write(path: Path, values: Mapping[Tag, str]) -> None:
     audio = _open(path, family)
     for tag, value in values.items():
         _write_one(audio, family, tag, value)
-    with uninterrupted():
-        audio.save()
+    try:
+        with uninterrupted():
+            audio.save()
+    finally:
+        _forget(path)
 
 
 # ==================================================================================== #
@@ -414,7 +458,7 @@ def read_identifiers(path: Path) -> Identifiers:
     if family_of(path) is not Family.VORBIS:
         return Identifiers()
 
-    audio = _open(path, Family.VORBIS)
+    audio = _loaded(path, Family.VORBIS)
     return Identifiers(**{name: _first(audio, key) for name, key in _ID_KEYS.items()})
 
 
@@ -556,20 +600,64 @@ def write_cover(path: Path, cover: Cover) -> None:
 
     # Each writer saves the file itself, so the guard wraps the dispatch
     # rather than being repeated five times inside it.
-    with uninterrupted():
-        if family is Family.MP4:
-            _write_mp4_cover(path, cover)
-        elif family is Family.ID3:
-            _write_id3_cover(path, cover)
-        elif path.suffix.lower() == ".flac":
-            _write_flac_cover(path, cover)
-        else:
-            _write_ogg_cover(path, cover)
+    try:
+        with uninterrupted():
+            if family is Family.MP4:
+                _write_mp4_cover(path, cover)
+            elif family is Family.ID3:
+                _write_id3_cover(path, cover)
+            elif path.suffix.lower() == ".flac":
+                _write_flac_cover(path, cover)
+            else:
+                _write_ogg_cover(path, cover)
+    finally:
+        _forget(path)
 
 
 # ==================================================================================== #
 #                                   HELPER FUNCTIONS                                   #
 # ==================================================================================== #
+def _loaded(path: Path, family: Family) -> object:
+    """Open a file for reading, reusing the open `read_once` holds for it.
+
+    Outside a `read_once` block this is `_open`. The result is only ever
+    read from: anything that writes opens the file afresh, so a kept file
+    can never carry one pass's edits into another.
+
+    Args:
+        path: The audio file to read.
+        family: Its tagging mechanism.
+
+    Returns:
+        A mutagen file object with usable tags.
+    """
+    if not _HELD:
+        return _open(path, family)
+
+    stat = path.stat()
+    seen: tuple[int, int] = (stat.st_mtime_ns, stat.st_size)
+    kept: tuple[tuple[int, int], object] | None = _HELD[-1].get(path)
+    if kept is not None and kept[0] == seen:
+        return kept[1]
+
+    audio = _open(path, family)
+    _HELD[-1][path] = (seen, audio)
+    return audio
+
+
+def _forget(path: Path) -> None:
+    """Drop a file from every `read_once` block, once it has been written.
+
+    Every block rather than the innermost, so a write inside a nested one
+    cannot leave the outer holding the file as it was.
+
+    Args:
+        path: The file just written.
+    """
+    for held in _HELD:
+        _ = held.pop(path, None)
+
+
 def _open(path: Path, family: Family):
     """Open a file with the right mutagen class, creating tags if absent.
 
@@ -798,8 +886,8 @@ def _cover_positions(types: Sequence[int]) -> set[int]:
 def _pictures(path: Path, family: Family) -> list[Picture]:
     """Collect every picture a file carries, whatever the mechanism.
 
-    Opened per family rather than through `_open`: that returns a union,
-    and FLAC's picture API is not on it.
+    Read through `_loaded`, so inside a `read_once` block a file whose
+    tags were just read is not opened a second time for its art.
 
     Args:
         path: The audio file to read.
@@ -808,23 +896,25 @@ def _pictures(path: Path, family: Family) -> list[Picture]:
     Returns:
         Each picture as a FLAC-style block, so callers compare one shape.
     """
-    suffix: str = path.suffix.lower()
+    audio: object = _loaded(path, family)
 
-    if family is Family.MP4:
-        mp4 = MP4(path)
-        covers = mp4.tags.get("covr") if mp4.tags is not None else None
+    if isinstance(audio, MP4):
+        covers = audio.tags.get("covr") if audio.tags is not None else None
         return [_as_picture(bytes(covers[0]))] if covers else []
 
-    if family is Family.ID3:
-        id3 = _open_id3(path, suffix)
-        if id3.tags is None:
+    if isinstance(audio, FLAC):
+        return list(audio.pictures)
+
+    if isinstance(audio, (OggOpus, OggVorbis)):
+        encoded: list[str] = list(audio.get("metadata_block_picture") or [])
+        return [Picture(base64.b64decode(value)) for value in encoded]
+
+    if isinstance(audio, (MP3, WAVE, AIFF, TrueAudio, DSF, DSDIFF)):
+        if audio.tags is None:
             return []
-        return [_as_picture(bytes(frame.data), frame.type) for frame in id3.tags.getall("APIC")]
+        return [_as_picture(bytes(frame.data), frame.type) for frame in audio.tags.getall("APIC")]
 
-    if suffix == ".flac":
-        return list(FLAC(path).pictures)
-
-    return [Picture(base64.b64decode(encoded)) for encoded in _ogg_encoded(path)]
+    return []
 
 
 def _as_picture(data: bytes, kind: int = _FRONT_COVER) -> Picture:
@@ -844,19 +934,6 @@ def _as_picture(data: bytes, kind: int = _FRONT_COVER) -> Picture:
     picture.data = data
     picture.type = kind
     return picture
-
-
-def _ogg_encoded(path: Path) -> list[str]:
-    """Return an Ogg file's base64 picture comments.
-
-    Args:
-        path: The Ogg Vorbis or Opus file.
-
-    Returns:
-        The raw comment values, empty when absent.
-    """
-    audio = OggOpus(path) if path.suffix.lower() == ".opus" else OggVorbis(path)
-    return list(audio.get("metadata_block_picture") or [])
 
 
 def _write_flac_cover(path: Path, cover: Cover) -> None:
