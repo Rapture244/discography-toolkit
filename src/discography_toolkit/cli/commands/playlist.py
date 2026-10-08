@@ -70,7 +70,6 @@ from discography_toolkit.core.layout import (
     album_tracks,
     discover_albums,
     find_artist_folders,
-    is_pinned_container,
 )
 from discography_toolkit.core.metadata import Tag
 from discography_toolkit.core.names import album_title, strip_artist_label
@@ -795,10 +794,10 @@ def _echo_moves(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
     Truncating would hide exactly the odd one out, which is the only line
     worth reading.
 
-    An album bound for a pinned container is shown with the container in
-    front of its name. The name alone reads as filed beside the others,
-    which is the one thing it is not. Judged from the discography side,
-    since the playlist's container may not exist until the move makes it.
+    An album changing folder is shown with the folder it lands in --
+    "Madlib/..." for one filed beside the others, "00. Instrumentals/..."
+    for one filed into a pinned container. A rename in place shows the
+    name alone, which is all that changes.
 
     An artist with nothing to move is left out. On a sync -- the ordinary
     case, everything already in place -- that means this prints nothing
@@ -821,7 +820,7 @@ def _echo_moves(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
             typer.secho(f"        \u2192 {merge.into.name!r}", fg=typer.colors.GREEN)
         for match in fold_plan.pending:
             landing: str = match.target.name
-            if is_pinned_container(match.source.parent):
+            if match.target.parent != match.album.parent:
                 landing = f"{match.target.parent.name}/{landing}"
             typer.secho(f"      {match.album.name!r}", fg=typer.colors.BRIGHT_BLACK)
             typer.secho(f"        \u2192 {landing!r}", fg=typer.colors.GREEN)

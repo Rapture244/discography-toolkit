@@ -464,7 +464,7 @@ def plan(
         matches.append(
             Match(
                 album=claimant,
-                target=_home_for(source, destination) / settled_name(source, claimant),
+                target=_home_for(source, claimant, destination) / settled_name(source, claimant),
                 source=source,
             )
         )
@@ -943,22 +943,32 @@ def _collect_homes(
         _collect_homes(child, artist_names, found, strangers)
 
 
-def _home_for(source: Path, destination: Path) -> Path:
+def _home_for(source: Path, claimant: Path, destination: Path) -> Path:
     """Work out which folder of the artist's a converted album belongs in.
 
-    The artist folder itself, unless the discography keeps the album in
-    a pinned container -- in which case the playlist keeps one of the
-    same name, and the album goes inside it. The FLAC container is deliberately
-    not mirrored: it sorts by format, and everything in the playlist is
-    one format by definition.
+    An album already inside the artist's folder stays in the folder it
+    sits in, at whatever depth. Where it lives is the playlist's call --
+    a person moved it there, out of a container or into one the
+    discography has never heard of -- and the discography only says
+    what it is called.
+
+    Only a loose album, dropped by a converter, is filed: into the artist
+    folder itself, unless the discography keeps the album in a pinned
+    container, in which case the playlist keeps one of the same name and
+    the album goes inside it. The FLAC container is deliberately not
+    mirrored: it sorts by format, and everything in the playlist is one
+    format by definition.
 
     Args:
         source: The discography album this one came from.
+        claimant: The converted folder as it stands.
         destination: The artist folder in the playlist.
 
     Returns:
         The folder the converted album's own folder belongs in.
     """
+    if claimant.is_relative_to(destination):
+        return claimant.parent
     if is_pinned_container(source.parent):
         return destination / source.parent.name
     return destination

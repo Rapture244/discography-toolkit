@@ -134,12 +134,13 @@ def test_a_loose_album_is_filed_and_tagged(album: Callable[..., Path], tmp_path:
     playlist.mkdir()
     _ = album("playlist/Miles Davis - Kind of Blue", tag="Kind of Blue")
 
-    _ = runner.invoke(
+    result = runner.invoke(
         app,
         ["playlist", "--path", str(disco), "--converted", str(playlist)],
         input="y\n",
     )
 
+    assert "'Miles Davis/\u00a901. (1959) - Kind of Blue [FLAC]'" in result.output
     settled: Path = playlist / "Miles Davis" / "\u00a901. (1959) - Kind of Blue [FLAC]"
     assert settled.is_dir()
     assert album_of(settled / "01.flac") == "\u00a9(1959) - Kind of Blue [FLAC]"
@@ -199,6 +200,58 @@ def test_a_pinned_container_is_mirrored_and_synced_again(
     pinned: Path = playlist / "DJ Shadow" / "00. DJ Mix" / "\u00a901. (2005) - Mix [FLAC]"
     assert pinned.is_dir()
     assert album_of(pinned / "01.flac") == "\u00a9(2005) - Mix [FLAC]"
+
+
+def test_an_album_moved_out_of_its_container_stays_where_it_was_put(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """The playlist decides where an album lives; the discography, its name.
+
+    Taken out of "00. Instrumentals" by hand and filed under a genre of
+    its own, it used to be marched back into a fresh container there.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    artist: str = "disco/Madlib - [1 \u2022 1F \u2022 0L \u2022 0M]"
+    _ = album(f"{artist}/00. Instrumentals/01. (2001) - Earth Sounds [FLAC]", tag="Earth Sounds")
+
+    playlist: Path = tmp_path / "playlist"
+    home: Path = playlist / "Rap - Instrumentals" / "Madlib"
+    _ = album("playlist/Rap - Instrumentals/Madlib/Earth Sounds", tag="Earth Sounds")
+
+    disco: Path = tmp_path / artist
+    command: list[str] = ["playlist", "--path", str(disco), "--converted", str(playlist)]
+    result = runner.invoke(app, command, input="y\n")
+
+    settled: Path = home / "01. (2001) - Earth Sounds [FLAC]"
+    assert settled.is_dir()
+    assert not (home / "00. Instrumentals").exists()
+    assert "\u2192 '01. (2001) - Earth Sounds [FLAC]'" in result.output
+    assert album_of(settled / "01.flac") == "(2001) - Earth Sounds [FLAC]"
+
+
+def test_a_container_only_the_playlist_has_is_kept(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """A "00." folder made in the playlist alone is as much a choice as any.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    artist: str = "disco/Madlib - [1 \u2022 1F \u2022 0L \u2022 0M]"
+    _ = album(f"{artist}/02. (2004) - Madvillainy [FLAC]", tag="Madvillainy")
+
+    playlist: Path = tmp_path / "playlist"
+    _ = album("playlist/Madlib/00. Favorites/Madvillainy", tag="Madvillainy")
+
+    disco: Path = tmp_path / artist
+    command: list[str] = ["playlist", "--path", str(disco), "--converted", str(playlist)]
+    _ = runner.invoke(app, command, input="y\n")
+
+    assert (playlist / "Madlib" / "00. Favorites" / "02. (2004) - Madvillainy [FLAC]").is_dir()
 
 
 def test_an_artist_whose_folders_all_fail_says_so(
