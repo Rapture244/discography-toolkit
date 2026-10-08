@@ -47,6 +47,7 @@ from discography_toolkit.core.metadata import (
     is_lossless_m4a,
     read,
     read_cover,
+    read_cover_marked,
     supports_cover,
     uninterrupted,
     write,
@@ -630,6 +631,7 @@ def test_writing_tags_leaves_the_cover(make_track: Callable[[str], Path], extens
 
 BACK_COVER: int = 4
 FRONT_COVER: int = 3
+UNLABELLED: int = 0
 
 
 def _open_id3_container(track: Path) -> MP3 | WAVE | AIFF:
@@ -652,23 +654,24 @@ def _open_id3_container(track: Path) -> MP3 | WAVE | AIFF:
     return AIFF(track)
 
 
-def _back_picture(data: bytes) -> Picture:
-    """Build a back-cover picture block.
+def _back_picture(data: bytes, kind: int = BACK_COVER) -> Picture:
+    """Build a picture block that is not the front cover.
 
     Args:
         data: The image bytes.
+        kind: Its picture type, the back cover by default.
 
     Returns:
-        A `Picture` marked as the back cover.
+        A `Picture` of that type.
     """
     picture = Picture()
     picture.data = data
-    picture.type = BACK_COVER
+    picture.type = kind
     picture.mime = "image/jpeg"
     return picture
 
 
-def seed_back_cover(track: Path, data: bytes) -> None:
+def seed_back_cover(track: Path, data: bytes, kind: int = BACK_COVER) -> None:
     """Attach a back cover, which a front-cover write must not disturb.
 
     Files carry several pictures -- a back cover, an artist photo -- and
@@ -677,17 +680,19 @@ def seed_back_cover(track: Path, data: bytes) -> None:
     Args:
         track: The audio file to seed.
         data: The image bytes.
+        kind: The picture type to attach it as -- the back cover by
+            default, "other" to seed a cover some tagger left unlabelled.
     """
     suffix: str = track.suffix.lower()
 
     if suffix == ".flac":
         flac = FLAC(track)
-        flac.add_picture(_back_picture(data))
+        flac.add_picture(_back_picture(data, kind))
         flac.save()
     elif suffix in {".ogg", ".opus"}:
         vorbis = OggOpus(track) if suffix == ".opus" else OggVorbis(track)
         encoded: list[str] = list(vorbis.get("metadata_block_picture") or [])
-        encoded.append(base64.b64encode(_back_picture(data).write()).decode("ascii"))
+        encoded.append(base64.b64encode(_back_picture(data, kind).write()).decode("ascii"))
         vorbis["metadata_block_picture"] = encoded
         vorbis.save()
     else:
@@ -696,7 +701,10 @@ def seed_back_cover(track: Path, data: bytes) -> None:
             audio.add_tags()
         frames = audio.tags
         assert frames is not None
-        frames.add(APIC(encoding=3, mime="image/jpeg", type=BACK_COVER, desc="Back", data=data))
+        # ID3 keys a picture frame by its description, so a second one
+        # sharing it would replace the first rather than sit beside it.
+        desc: str = f"Picture {len(frames.getall('APIC'))}"
+        frames.add(APIC(encoding=3, mime="image/jpeg", type=kind, desc=desc, data=data))
         audio.save()
 
 
@@ -771,6 +779,72 @@ def test_writing_a_cover_keeps_a_back_cover(
     write_cover(track, front)
 
     assert picture_types(track) == {FRONT_COVER, BACK_COVER}
+
+
+@pytest.mark.parametrize("extension", COVERABLE)
+def test_a_lone_unlabelled_picture_is_the_cover(
+    make_track: Callable[[str], Path], extension: str
+) -> None:
+    """Some taggers write the cover as type 0; it is still the file's art.
+
+    Read as the cover, and reported as not labelled one, which is what
+    the cover pass relabels.
+
+    Args:
+        make_track: Factory building an audio file.
+        extension: The format under test.
+    """
+    track: Path = make_track(extension)
+    art = artwork.read(artwork_bytes(seed=1))
+    assert art is not None
+    seed_back_cover(track, art.data, kind=UNLABELLED)
+
+    cover, marked = read_cover_marked(track)
+
+    assert cover is not None
+    assert cover.data == art.data
+    assert not marked
+
+
+@pytest.mark.parametrize("extension", COVERABLE)
+def test_writing_over_a_lone_unlabelled_picture_replaces_it(
+    make_track: Callable[[str], Path], extension: str
+) -> None:
+    """What is read as the cover is what a write replaces.
+
+    Kept beside the new front cover, the unlabelled one would leave the
+    file carrying the art twice.
+
+    Args:
+        make_track: Factory building an audio file.
+        extension: The format under test.
+    """
+    track: Path = make_track(extension)
+    art = artwork.read(artwork_bytes(seed=1))
+    assert art is not None
+    seed_back_cover(track, art.data, kind=UNLABELLED)
+
+    write_cover(track, art)
+
+    assert picture_types(track) == {FRONT_COVER}
+    assert read_cover_marked(track) == (art, True)
+
+
+@pytest.mark.parametrize("extension", COVERABLE)
+def test_several_unlabelled_pictures_are_no_cover(
+    make_track: Callable[[str], Path], extension: str
+) -> None:
+    """Two images and no label: choosing one would be a guess.
+
+    Args:
+        make_track: Factory building an audio file.
+        extension: The format under test.
+    """
+    track: Path = make_track(extension)
+    seed_back_cover(track, artwork_bytes(seed=1), kind=UNLABELLED)
+    seed_back_cover(track, artwork_bytes(seed=2), kind=UNLABELLED)
+
+    assert read_cover(track) is None
 
 
 @pytest.mark.parametrize(

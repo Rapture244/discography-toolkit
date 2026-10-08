@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from mutagen.flac import FLAC, Picture
+
 from discography_toolkit.core import artwork, metadata
 from discography_toolkit.operations import covers
 
@@ -591,6 +593,40 @@ def test_applying_twice_changes_nothing_the_second_time(
 
     assert second.changes == 0
     assert (album / "cover.jpg").read_bytes() == art
+
+
+def test_a_cover_in_an_unlabelled_picture_is_relabelled(
+    make_album: Callable[..., Path],
+) -> None:
+    """The right art under the wrong label is written again, as the front cover.
+
+    Same bytes, one picture, type 3 -- and a second run finds nothing to do.
+
+    Args:
+        make_album: Factory building an album folder.
+    """
+    album: Path = make_album("Atrocity Exhibition", tracks=1)
+    track: Path = album / "01 - Track.flac"
+    payload: Cover = artwork.for_embedding(cover_of(encode(600)))
+    unlabelled = Picture()
+    unlabelled.data = payload.data
+    unlabelled.type = 0
+    unlabelled.mime = payload.mime
+    flac = FLAC(track)
+    flac.add_picture(unlabelled)
+    flac.save()
+
+    assert settlement_of(album).embed == (track,)
+    report = covers.apply(covers.plan([album]))
+
+    assert report.embedded == 1
+    # Counted rather than read: a leftover unlabelled copy beside the new
+    # front cover would still read as marked.
+    family = metadata.family_of(track)
+    pictures = metadata._pictures(track, family)  # pyright: ignore[reportPrivateUsage]
+    assert [picture.type for picture in pictures] == [3]
+    assert metadata.read_cover_marked(track) == (payload, True)
+    assert covers.plan([album]).changes == 0
 
 
 def test_progress_is_reported_for_every_operation(make_album: Callable[..., Path]) -> None:

@@ -50,7 +50,7 @@ from discography_toolkit.core.artwork import PNG
 from discography_toolkit.core.names import MULTIPLE
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable, Mapping
+    from collections.abc import Generator, Iterable, Mapping, Sequence
     from pathlib import Path
     from types import FrameType
 
@@ -218,9 +218,14 @@ _ID_KEYS: Final[dict[str, str]] = {
 # APEv2 and ASF are deliberately absent.
 COVER_FAMILIES: Final[frozenset[Family]] = frozenset({Family.VORBIS, Family.ID3, Family.MP4})
 
-# ID3 picture type 3 is "cover (front)". Only that one is read or
-# replaced: a back cover or an artist photo beside it is left alone.
+# ID3 picture type 3 is "cover (front)". It is what is read and
+# replaced -- see `_cover_positions` for the one exception -- and a back
+# cover or an artist photo beside it is left alone.
 _FRONT_COVER: Final[int] = 3
+
+# ID3 picture type 0 is "other" -- a picture with no stated role, which
+# is what some taggers write for a cover. See `_cover_positions`.
+_UNLABELLED: Final[int] = 0
 
 
 class UnsupportedFormatError(ValueError):
@@ -494,14 +499,39 @@ def read_cover(path: Path) -> Cover | None:
     Raises:
         UnsupportedFormatError: If the extension is not supported at all.
     """
+    cover, _ = read_cover_marked(path)
+    return cover
+
+
+def read_cover_marked(path: Path) -> tuple[Cover | None, bool]:
+    """Read a file's front cover, and whether it is labelled as one.
+
+    The label is what the cover pass needs to put right: a cover held in
+    an unlabelled picture reads fine here but is invisible to anything
+    that asks for the front cover by type, so it is rewritten as one.
+
+    Args:
+        path: The audio file to read.
+
+    Returns:
+        The cover as `read_cover` gives it, and `True` when the picture
+        holding it is marked front cover -- `False` when it is not, or
+        when there is no cover at all.
+
+    Raises:
+        UnsupportedFormatError: If the extension is not supported at all.
+    """
     family: Family = family_of(path)
     if family not in COVER_FAMILIES:
-        return None
+        return None, False
 
-    for picture in _pictures(path, family):
-        if picture.type == _FRONT_COVER:
-            return artwork.read(bytes(picture.data))
-    return None
+    pictures: list[Picture] = _pictures(path, family)
+    positions: set[int] = _cover_positions([picture.type for picture in pictures])
+    if not positions:
+        return None, False
+
+    picture: Picture = pictures[min(positions)]
+    return artwork.read(bytes(picture.data)), picture.type == _FRONT_COVER
 
 
 def write_cover(path: Path, cover: Cover) -> None:
@@ -737,6 +767,34 @@ def _write_one(audio, family: Family, tag: Tag, value: str) -> None:
                         del audio[alias]
 
 
+def _cover_positions(types: Sequence[int]) -> set[int]:
+    """Find which of a file's pictures hold its cover.
+
+    The one rule both reading and writing follow, so what is read as the
+    cover is what a write replaces -- reading an unlabelled picture as
+    the cover while writing beside it would leave the art in the file
+    twice.
+
+    Every picture marked front cover, when there is one. Otherwise the
+    file's only picture, provided it is unlabelled: some taggers write a
+    cover as type 0, "other", and a lone image with no stated role is the
+    file's art by any player's reading. A lone picture labelled something
+    else -- a back cover -- says what it is, and is not taken. Several
+    pictures with none marked front is not settled either: picking one
+    would be a guess, so the file reads as having no cover.
+
+    Args:
+        types: Each picture's type, in the order the file holds them.
+
+    Returns:
+        The positions holding the cover, empty when there is none.
+    """
+    marked: set[int] = {index for index, kind in enumerate(types) if kind == _FRONT_COVER}
+    if marked:
+        return marked
+    return {0} if list(types) == [_UNLABELLED] else set()
+
+
 def _pictures(path: Path, family: Family) -> list[Picture]:
     """Collect every picture a file carries, whatever the mechanism.
 
@@ -809,7 +867,9 @@ def _write_flac_cover(path: Path, cover: Cover) -> None:
         cover: The image to embed.
     """
     audio = FLAC(path)
-    kept = [picture for picture in audio.pictures if picture.type != _FRONT_COVER]
+    pictures: list[Picture] = list(audio.pictures)
+    cover_at: set[int] = _cover_positions([picture.type for picture in pictures])
+    kept = [picture for index, picture in enumerate(pictures) if index not in cover_at]
     audio.clear_pictures()
     for picture in [*kept, _build_picture(cover)]:
         audio.add_picture(picture)
@@ -824,10 +884,12 @@ def _write_ogg_cover(path: Path, cover: Cover) -> None:
         cover: The image to embed.
     """
     audio = OggOpus(path) if path.suffix.lower() == ".opus" else OggVorbis(path)
+    encoded_all: list[str] = list(audio.get("metadata_block_picture") or [])
+    cover_at: set[int] = _cover_positions(
+        [Picture(base64.b64decode(encoded)).type for encoded in encoded_all]
+    )
     kept: list[str] = [
-        encoded
-        for encoded in list(audio.get("metadata_block_picture") or [])
-        if Picture(base64.b64decode(encoded)).type != _FRONT_COVER
+        encoded for index, encoded in enumerate(encoded_all) if index not in cover_at
     ]
     kept.append(base64.b64encode(_build_picture(cover).write()).decode("ascii"))
     audio["metadata_block_picture"] = kept
@@ -847,7 +909,9 @@ def _write_id3_cover(path: Path, cover: Cover) -> None:
     frames = audio.tags
     if frames is None:
         return
-    kept = [frame for frame in frames.getall("APIC") if frame.type != _FRONT_COVER]
+    apics = frames.getall("APIC")
+    cover_at: set[int] = _cover_positions([frame.type for frame in apics])
+    kept = [frame for index, frame in enumerate(apics) if index not in cover_at]
     kept.append(APIC(encoding=3, mime=cover.mime, type=_FRONT_COVER, desc="Cover", data=cover.data))
     frames.setall("APIC", kept)
     audio.save()

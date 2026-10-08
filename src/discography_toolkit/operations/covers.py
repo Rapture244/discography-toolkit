@@ -367,10 +367,10 @@ def _plan_album(album: Path) -> AlbumPlan:
     ]
 
     shared: list[Path] = [track for track in taggable if track not in claimed]
-    found: dict[Path, Cover | None] = {track: _front_cover(track) for track in shared}
+    found: dict[Path, tuple[Cover | None, bool]] = {track: _front_cover(track) for track in shared}
     loose: dict[Path, Cover] = _loose_covers(album)
 
-    chosen: Cover | None = _best(found, loose)
+    chosen: Cover | None = _best({track: cover for track, (cover, _) in found.items()}, loose)
     if chosen is None:
         return AlbumPlan(
             album=album,
@@ -380,9 +380,7 @@ def _plan_album(album: Path) -> AlbumPlan:
         )
 
     payload: Cover = artwork.for_embedding(chosen)
-    embed: tuple[Path, ...] = tuple(
-        track for track, current in found.items() if current is None or current.data != payload.data
-    )
+    embed: tuple[Path, ...] = tuple(track for track, held in found.items() if _stale(held, payload))
 
     return AlbumPlan(
         album=album,
@@ -412,10 +410,7 @@ def _claim(track: Path, image: Path, cover: Cover) -> Settlement:
         later run matches it by name rather than by number.
     """
     payload: Cover = artwork.for_embedding(cover)
-    current: Cover | None = _front_cover(track)
-    embed: tuple[Path, ...] = (
-        () if current is not None and current.data == payload.data else (track,)
-    )
+    embed: tuple[Path, ...] = (track,) if _stale(_front_cover(track), payload) else ()
     return _settle(track.parent, track.stem, cover, payload, {image: cover}, embed)
 
 
@@ -539,18 +534,16 @@ def _plan_singles(album: Path, held: int, unsupported: int, taggable: Sequence[P
     bare: list[Path] = []
 
     for track in taggable:
-        current: Cover | None = _front_cover(track)
+        current: tuple[Cover | None, bool] = _front_cover(track)
         loose: dict[Path, Cover] = _track_images(track)
 
-        chosen: Cover | None = _best({track: current}, loose)
+        chosen: Cover | None = _best({track: current[0]}, loose)
         if chosen is None:
             bare.append(track)
             continue
 
         payload: Cover = artwork.for_embedding(chosen)
-        embed: tuple[Path, ...] = (
-            () if current is not None and current.data == payload.data else (track,)
-        )
+        embed: tuple[Path, ...] = (track,) if _stale(current, payload) else ()
         settlements.append(_settle(track.parent, track.stem, chosen, payload, loose, embed))
 
     return AlbumPlan(
@@ -645,7 +638,7 @@ def _settle(
     )
 
 
-def _front_cover(track: Path) -> Cover | None:
+def _front_cover(track: Path) -> tuple[Cover | None, bool]:
     """Read a track's embedded front cover, if it has a readable one.
 
     Args:
@@ -654,13 +647,33 @@ def _front_cover(track: Path) -> Cover | None:
     Returns:
         Its front cover, or `None` when it carries none or cannot be
         read -- an unreadable track casts no vote rather than abandoning
-        the album.
+        the album -- and whether the picture holding it is labelled
+        front cover.
     """
     try:
-        cover: Cover | None = metadata.read_cover(track)
+        return metadata.read_cover_marked(track)
     except Exception:  # noqa: BLE001 - any file can fail in ways not worth enumerating
-        return None
-    return cover
+        return None, False
+
+
+def _stale(held: tuple[Cover | None, bool], payload: Cover) -> bool:
+    """Report whether a track's embedded cover needs writing.
+
+    It does when it is missing, when it holds other art, and when it
+    holds the right art in a picture not labelled front cover. That last
+    is a write of the same bytes, made for the label alone: anything
+    asking for the front cover by type would otherwise not find it, and
+    conversions made from the file would carry the blind spot onward.
+
+    Args:
+        held: What `_front_cover` read from the track.
+        payload: The capped copy the track should carry.
+
+    Returns:
+        `True` when the track belongs in the settlement's `embed`.
+    """
+    cover, marked = held
+    return cover is None or cover.data != payload.data or not marked
 
 
 def _loose_covers(album: Path) -> dict[Path, Cover]:
