@@ -6,15 +6,16 @@ so these check the wiring: that each tag is read off the right folder,
 that a dry run writes nothing, and that the guards behave. The
 individual tag derivations have their own unit tests.
 
-Title is not among them. It is not a folder's to answer for, so it is
-left to `rapt musicbrainz`, which reads it from MusicBrainz, and to
-`tags title` for a file nothing has identified.
+Title is settled in place rather than read off a folder: an
+all-lowercase one is capitalised word by word, and one holding any
+capital, or carrying a MusicBrainz release-track id, is left alone.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from mutagen.flac import FLAC
 from typer.testing import CliRunner
 
 from discography_toolkit.cli.main import app
@@ -60,7 +61,7 @@ def shelf(tmp_path: Path) -> Callable[..., Path]:
 
 
 def tags_of(track: Path) -> dict[Tag, str]:
-    """Read the aligned tags off a track, and the Title it must not touch.
+    """Read the aligned tags off a track, and its Title.
 
     Args:
         track: The file to read.
@@ -91,18 +92,52 @@ def test_the_folder_derived_tags_are_written(shelf: Callable[..., Path]) -> None
     assert tags[Tag.DATE] == "1959"
 
 
-def test_the_title_is_left_exactly_as_found(shelf: Callable[..., Path]) -> None:
-    """Two writers for one field is the bug; this pass is not one of them.
+def test_an_all_lowercase_title_is_capitalised_word_by_word(
+    shelf: Callable[..., Path],
+) -> None:
+    """Every word, small ones included, so a French title is never half-cased.
 
-    A messy Title used to be recased here. MusicBrainz keeps the artist's
-    own capitalisation -- a title deliberately lower-cased stays that way
-    -- so recasing it on every run would undo what `rapt musicbrainz` had just
-    written.
+    Args:
+        shelf: Factory building a laid-out artist.
+    """
+    track: Path = shelf(title="l'amour toujours")
+
+    _ = runner.invoke(app, ["align-tags", "--path", str(track.parents[3])], input="y\n")
+
+    assert tags_of(track)[Tag.TITLE] == "L'Amour Toujours"
+
+
+@pytest.mark.parametrize("title", ["SO WHAT", "iPhone song", "So what", "夜に駆ける"])
+def test_a_title_with_a_capital_or_no_case_is_left_as_written(
+    shelf: Callable[..., Path], title: str
+) -> None:
+    """One capital means somebody chose the casing; no case means none to choose.
+
+    Args:
+        shelf: Factory building a laid-out artist.
+        title: The title the track starts with.
+    """
+    track: Path = shelf(title=title)
+
+    _ = runner.invoke(app, ["align-tags", "--path", str(track.parents[3])], input="y\n")
+
+    assert tags_of(track)[Tag.TITLE] == title
+
+
+def test_a_title_musicbrainz_answers_for_is_left_alone(shelf: Callable[..., Path]) -> None:
+    """Two writers for one field is the bug; this pass gives way.
+
+    A title deliberately lower-cased by its artist stays that way in
+    MusicBrainz, and recasing it here would undo `rapt musicbrainz` on
+    every run.
 
     Args:
         shelf: Factory building a laid-out artist.
     """
     track: Path = shelf(title="so what")
+    audio = FLAC(track)
+    audio["musicbrainz_releasetrackid"] = "t1"
+    audio.save()
 
     _ = runner.invoke(app, ["align-tags", "--path", str(track.parents[3])], input="y\n")
 

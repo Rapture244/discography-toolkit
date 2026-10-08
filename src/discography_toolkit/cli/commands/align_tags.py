@@ -8,13 +8,14 @@ can answer for is read straight off it: the Album from the album folder,
 the Album Artist from the artist folder, the Date from the year in the
 album's name, the cover from the image beside the tracks.
 
-Two tags are left out, each because a folder cannot answer for it.
-Nothing in the structure says what a record sounds like, so genre stays a
-separate, deliberate `rapt tags genre` with a value given by hand. And
-nothing in it says how a song's title is spelled -- `rapt musicbrainz`
-reads that from MusicBrainz, which keeps the artist's own capitalisation,
-and a pass recasing it here would undo that on every run. A file no
-tagger has identified is recased by `rapt tags title` instead.
+Genre is left out: nothing in the structure says what a record sounds
+like, so it stays a separate, deliberate `rapt tags genre` with a value
+given by hand. The Title is not read off a folder either, but it is
+settled in place -- an all-lowercase title is given a capital at the
+start of every word, and any title holding a capital is left exactly as
+written, since someone chose that casing. A file carrying a MusicBrainz
+release-track id is left alone too: `rapt musicbrainz` owns its title,
+and recasing it here would undo that on every run.
 
 Covers and tags are different work, so they run as two visible passes.
 The covers settle first, on disk and into the files. Then the text tags
@@ -59,25 +60,30 @@ from discography_toolkit.cli.scope import (
     require_tracks,
     resolve_path,
 )
-from discography_toolkit.core import derivation
+from discography_toolkit.core import derivation, metadata
 from discography_toolkit.core.layout import find_artist_folders, owning_folder
 from discography_toolkit.core.metadata import Tag
-from discography_toolkit.core.names import strip_artist_label, track_number
+from discography_toolkit.core.names import (
+    is_all_lowercase,
+    mixed_case,
+    strip_artist_label,
+    track_number,
+)
 from discography_toolkit.operations import covers, discs, tagging
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-# The text tags read off the folders, each with its display name and how
-# its count reads. Genre and Title are not here -- neither is a folder's
-# to answer for -- and the cover is settled by its own pass, not written
-# as a text tag.
+# The text tags this pass writes, each with its display name and how its
+# count reads. Genre is not here -- nothing on the shelf answers for it --
+# and the cover is settled by its own pass, not written as a text tag.
 _TAG_LABELS: Final[tuple[tuple[Tag, str, str], ...]] = (
     (Tag.ALBUM, "Album", "tagged"),
     (Tag.ALBUM_ARTIST, "Album Artist", "tagged"),
     (Tag.DATE, "Year", "dated"),
     (Tag.TRACK, "Track", "numbered"),
     (Tag.DISC, "Disc", "settled"),
+    (Tag.TITLE, "Title", "cased"),
 )
 _TEXT_TAGS: Final[tuple[Tag, ...]] = tuple(tag for tag, _, _ in _TAG_LABELS)
 
@@ -193,8 +199,8 @@ def _wants(
     disagree.
 
     Three are settled in place instead, from what the file already holds:
-    the Title recased, the track number padded, the disc number cleared
-    where the album has only one. A tag with nothing to derive or nothing
+    an all-lowercase Title capitalised word by word, the track number
+    padded, the disc number cleared where the album has only one. A tag with nothing to derive or nothing
     to settle is left out, which leaves that field untouched.
 
     A `credit` overrides the Album Artist for every track, whatever folder
@@ -247,6 +253,12 @@ def _wants(
         elif track in disc_plan.settle:
             wanted[Tag.DISC] = disc_plan.settle[track]
 
+        # Only a title nobody cased, and only one MusicBrainz does not
+        # answer for: a capital anywhere means the casing was chosen.
+        title: str = current.get(Tag.TITLE, "")
+        if is_all_lowercase(title) and not _named_by_musicbrainz(track):
+            wanted[Tag.TITLE] = mixed_case(title)
+
         return wanted
 
     return desired
@@ -255,6 +267,26 @@ def _wants(
 # ==================================================================================== #
 #                                       PASSES                                         #
 # ==================================================================================== #
+def _named_by_musicbrainz(track: Path) -> bool:
+    """Report whether a track carries the id `rapt musicbrainz` writes its title by.
+
+    Asked only of a title about to be recased, so the extra open is paid
+    for the few files it concerns. A file that will not say is treated
+    as named: leaving a title alone is the answer that cannot be wrong.
+
+    Args:
+        track: The audio file to ask.
+
+    Returns:
+        `True` when it carries a MusicBrainz release-track id, or when it
+        cannot be read to find out.
+    """
+    try:
+        return bool(metadata.read_identifiers(track).track)
+    except Exception:  # noqa: BLE001 - any file can fail in ways not worth enumerating
+        return True
+
+
 def _run_covers(albums: Sequence[Path], artists: Sequence[Path]) -> covers.CoverReport:
     """Settle the covers, showing a bar for the scan and one for the work.
 

@@ -1139,6 +1139,79 @@ def single_stem(date: str, title: str) -> str | None:
 # ==================================================================================== #
 #                                     TITLE CASING                                     #
 # ==================================================================================== #
+# Where a word starts: the beginning, or after a space, a hyphen, an
+# opening bracket, a slash or an opening quote -- straight, curly or a
+# French guillemet, the last two written as escapes. An apostrophe is not on
+# the list, so "don't" and "rock'n'roll" stay one word each.
+_WORD_START_RE: Final[re.Pattern[str]] = re.compile(r"(^|[\s\-(\[{/\"\u201c\u00ab])(\w)")
+
+# A French elided article or preposition at the start of a word -- "L'",
+# "D'" once the word itself is capitalised -- and the letter after it,
+# which is the start of the word that matters. The apostrophe is
+# straight or curly, the curly one written as an escape. Only these two: "C'est",
+# "J'ai" and "N'importe" keep the verb after them as written.
+_ELISION_RE: Final[re.Pattern[str]] = re.compile(
+    r"(^|[\s\-(\[{/\"\u201c\u00ab])([LD])(['\u2019])(\w)"
+)
+
+
+def is_all_lowercase(text: str) -> bool:
+    """Report whether text holds lowercase letters and not one capital.
+
+    The test for whether a title's casing was chosen by anyone. A single
+    capital -- "iPhone", "DNA.", a title in full caps -- says it was, and
+    the title is left as written. A script with no case at all, Chinese
+    or Japanese, holds no lowercase letter and so is never touched.
+
+    Args:
+        text: The text to test.
+
+    Returns:
+        `True` when every cased letter in it is lowercase, and it has one.
+    """
+    return any(char.islower() for char in text) and not any(char.isupper() for char in text)
+
+
+def mixed_case(text: str) -> str:
+    """Capitalise the first letter of every word, the way Mp3tag's Mixed Case does.
+
+    One rule for every language, because nothing on the shelf says which
+    language a title is in: English small words are capitalised too
+    ("Kind Of Blue"), so that a French "il a dit" never becomes "Il a Dit".
+    The one French refinement is the elided article: "l'amour" is
+    "L'Amour" and "d'âme" is "D'Âme", the letter after the apostrophe
+    starting the word that matters -- while "c'est" and "j'ai" stay
+    "C'est" and "J'ai".
+
+    Nothing is ever lowercased, so a letter already capital stays so. A
+    letter whose capital is more than one character -- German "ß" -- is
+    left as it is rather than lengthen the word.
+
+    Args:
+        text: The title to case.
+
+    Returns:
+        The title with every word's first letter capitalised.
+    """
+    cased: str = _WORD_START_RE.sub(lambda found: found[1] + _capital(found[2]), text)
+    return _ELISION_RE.sub(
+        lambda found: f"{found[1]}{found[2]}{found[3]}{_capital(found[4])}", cased
+    )
+
+
+def _capital(char: str) -> str:
+    """Capitalise one character, unless its capital is not one character.
+
+    Args:
+        char: The character to capitalise.
+
+    Returns:
+        Its capital, or the character itself.
+    """
+    upper: str = char.upper()
+    return upper if len(upper) == 1 else char
+
+
 def title_case(text: str) -> str:
     """Apply classic English title case, keeping known acronyms in caps.
 

@@ -19,8 +19,10 @@ from discography_toolkit.core.names import (
     extract_year,
     format_artist_label,
     has_lowercase_ep,
+    is_all_lowercase,
     is_approximate_year,
     is_singles,
+    mixed_case,
     sanitize_filename,
     single_stem,
     sort_key,
@@ -1491,3 +1493,68 @@ def test_disc_number_settles_a_field_read_as_several_values(raw: str, expected: 
         expected: The number it should settle to, or `None`.
     """
     assert disc_number(raw) == expected
+
+
+# ==================================================================================== #
+#                                      MIXED CASE                                      #
+# ==================================================================================== #
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        # Every word, the small ones too: one rule for every language.
+        ("kind of blue", "Kind Of Blue"),
+        ("tu as raison", "Tu As Raison"),
+        ("la vie en rose", "La Vie En Rose"),
+        # An elided article or preposition: the word after it is the one.
+        ("l'amour toujours", "L'Amour Toujours"),
+        ("nos états d'âme", "Nos États D'Âme"),
+        ("mon pays c'est l'hiver", "Mon Pays C'est L'Hiver"),
+        ("l\u2019été", "L\u2019Été"),
+        # Any other elision keeps the word after it as written.
+        ("j'ai demandé à la lune", "J'ai Demandé À La Lune"),
+        ("n'importe quoi", "N'importe Quoi"),
+        ("aujourd'hui", "Aujourd'hui"),
+        # An apostrophe inside a word does not split it.
+        ("don't stop", "Don't Stop"),
+        ("rock'n'roll", "Rock'n'roll"),
+        # Hyphens, brackets and quotes start a word.
+        ("peut-être", "Peut-Être"),
+        ("tchikita (feat. jul)", "Tchikita (Feat. Jul)"),
+        ("\u00ab la vie \u00bb", "\u00ab La Vie \u00bb"),
+        # A word starting with a digit keeps what follows it.
+        ("2pac back", "2pac Back"),
+        # A capital that would lengthen the word is not taken.
+        ("straße", "Straße"),
+    ],
+)
+def test_mixed_case_capitalises_every_word(title: str, expected: str) -> None:
+    """Mp3tag's Mixed Case, with the French elided article on top.
+
+    Args:
+        title: The title as found.
+        expected: How it should read.
+    """
+    assert mixed_case(title) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("so what", True),
+        ("l'amour toujours", True),
+        ("SO WHAT", False),
+        ("iPhone song", False),
+        ("So what", False),
+        ("夜に駆ける", False),
+        ("1999", False),
+        ("", False),
+    ],
+)
+def test_is_all_lowercase_spots_a_title_nobody_cased(text: str, *, expected: bool) -> None:
+    """Lowercase letters and not one capital; a script without case never qualifies.
+
+    Args:
+        text: The text to test.
+        expected: Whether it counts as all lowercase.
+    """
+    assert is_all_lowercase(text) is expected
