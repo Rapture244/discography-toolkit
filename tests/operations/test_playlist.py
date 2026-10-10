@@ -20,13 +20,13 @@ from discography_toolkit.operations.playlist import (
     album_tag,
     apply,
     apply_covers,
-    apply_single_names,
+    apply_names,
     find_homes,
     identity,
     loose_albums,
     plan,
     plan_covers,
-    plan_single_names,
+    plan_names,
     settled_name,
 )
 
@@ -869,7 +869,7 @@ def test_a_singles_collection_settled_with_a_quality_word_still_matches(
 
 
 # ==================================================================================== #
-#                                   SINGLES NAMING                                     #
+#                                    TRACK NAMING                                      #
 # ==================================================================================== #
 def test_a_single_takes_the_name_of_its_discography_track(album: Callable[..., Path]) -> None:
     """A converter numbers a single as though it were track one of a record.
@@ -893,7 +893,7 @@ def test_a_single_takes_the_name_of_its_discography_track(album: Callable[..., P
     for track, stem in zip(sorted(disco.glob("*.flac")), stems, strict=True):
         _ = track.rename(track.with_name(f"{stem}.flac"))
 
-    report = apply_single_names(plan_single_names(Match(album=played, target=played, source=disco)))
+    report = apply_names(plan_names(Match(album=played, target=played, source=disco)))
 
     assert report.renamed == 2
     assert sorted(path.name for path in played.glob("*.flac")) == [
@@ -902,22 +902,30 @@ def test_a_single_takes_the_name_of_its_discography_track(album: Callable[..., P
     ]
 
 
-def test_an_ordinary_album_keeps_its_own_filenames(album: Callable[..., Path]) -> None:
-    """Only singles. Every other album's filenames are the playlist's own.
+def test_an_ordinary_album_takes_its_twins_names(album: Callable[..., Path]) -> None:
+    """Every file follows the discography, disc prefix and all.
 
-    `_prefix_discs` puts a disc number on them that the discography does
-    not carry, so copying stems here would undo it on the next run.
+    The discography's names already carry the prefix `organize` put on
+    them, so copying the name is what puts it here -- paired by disc and
+    track number, which is why two tracks numbered "01" still land apart.
 
     Args:
         album: Factory building an album folder.
     """
     disco: Path = album("disco/01. (1959) - Kind of Blue [FLAC]", tracks=2)
     played: Path = album("home/01. (1959) - Kind of Blue [OPUS]", tracks=2)
+    for folder in (disco, played):
+        for disc, track in enumerate(sorted(folder.glob("*.flac")), start=1):
+            metadata.write(track, {Tag.DISC: str(disc), Tag.TRACK: "01"})
 
-    name_plan = plan_single_names(Match(album=played, target=played, source=disco))
+    stems: tuple[str, str] = ("1.01 - So What", "2.01 - Freddie Freeloader")
+    for track, stem in zip(sorted(disco.glob("*.flac")), stems, strict=True):
+        _ = track.rename(track.with_name(f"{stem}.flac"))
 
-    assert name_plan.renames == ()
-    assert name_plan.blocked == ()
+    report = apply_names(plan_names(Match(album=played, target=played, source=disco)))
+
+    assert report.renamed == 2
+    assert sorted(path.name for path in played.glob("*.flac")) == [f"{stem}.flac" for stem in stems]
 
 
 def test_a_second_run_renames_nothing(album: Callable[..., Path]) -> None:
@@ -937,7 +945,7 @@ def test_a_second_run_renames_nothing(album: Callable[..., Path]) -> None:
     _ = twin.rename(twin.with_name("(2019-06) - Flexin'.flac"))
 
     settled: Match = Match(album=played, target=played, source=disco)
-    renamed = apply_single_names(plan_single_names(settled)).renamed
+    renamed = apply_names(plan_names(settled)).renamed
 
     assert renamed == 1
-    assert plan_single_names(settled).renames == ()
+    assert plan_names(settled).renames == ()

@@ -209,16 +209,14 @@ class PlaylistReport:
 
 
 @dataclass(frozen=True, slots=True)
-class SingleNamePlan:
-    """What a run would rename inside a singles collection.
+class NamePlan:
+    """What a run would rename inside a converted album.
 
-    Only singles. Every other album's filenames are the playlist's own:
-    `_prefix_discs` puts a disc number on them that the discography does
-    not carry, since a converter writes one flat folder whatever the
-    album was. A singles pile has no disc and no running order -- its
-    filenames are a date and a title, which is what `names.single_stem`
-    settled them to on the other side -- so the discography's stem is the
-    right name here too.
+    Every file takes its discography twin's name. The discography's
+    filenames are already settled -- a disc prefix by `organize` and
+    `align-tags`, a single's date and title by `names.single_stem` -- so
+    copying them carries all of that across, and the playlist settles
+    nothing about a filename of its own.
 
     Attributes:
         renames: `(track, destination)` for every file whose name should
@@ -233,8 +231,8 @@ class SingleNamePlan:
 
 
 @dataclass(frozen=True, slots=True)
-class SingleNameReport:
-    """What happened when a singles-naming plan was applied.
+class NameReport:
+    """What happened when a naming plan was applied.
 
     Attributes:
         renamed: How many files took their twin's name.
@@ -706,22 +704,18 @@ def apply_covers(
     return LooseCoverReport(written=written, failures=tuple(failures))
 
 
-def plan_single_names(match: Match) -> SingleNamePlan:
-    """Work out which of a singles collection's files should be renamed.
-
-    Nothing at all for any other album: this returns an empty plan
-    unless the discography album is a singles collection.
+def plan_names(match: Match) -> NamePlan:
+    """Work out which of a converted album's files should be renamed.
 
     The name wanted is the discography twin's stem with the converted
     file's own extension -- "(2019-06) - Flexin'.opus" beside
     "(2019-06) - Flexin'.flac". A converter names its output from the
-    tags it read, so a single arrives numbered as though it were the
-    first track of a record, which is the one thing `single_stem`
-    refuses to say about a single.
+    tags it read, in a pattern of its own, so a file arrives under a name
+    the discography does not use.
 
     A wanted name already held by another file in the folder is refused
-    rather than written over. That is two singles settling on one
-    filename, which the discography side already refuses, so it means
+    rather than written over. That is two files settling on one
+    filename, which a flat discography folder cannot hold, so it means
     the two sides disagree about what is in the folder.
 
     Args:
@@ -732,9 +726,6 @@ def plan_single_names(match: Match) -> SingleNamePlan:
         an album already named after its twins, so a second run finds
         nothing to do.
     """
-    if not names.is_singles(match.source.name):
-        return SingleNamePlan()
-
     pairs, _unpaired = _paired(match)
     taken: set[str] = {track.name for track in album_tracks(match.target)}
 
@@ -754,20 +745,20 @@ def plan_single_names(match: Match) -> SingleNamePlan:
         taken.add(wanted)
         renames.append((track, track.with_name(wanted)))
 
-    return SingleNamePlan(renames=tuple(renames), blocked=tuple(blocked))
+    return NamePlan(renames=tuple(renames), blocked=tuple(blocked))
 
 
-def apply_single_names(
-    name_plan: SingleNamePlan,
+def apply_names(
+    name_plan: NamePlan,
     on_progress: Callable[[Path], None] | None = None,
-) -> SingleNameReport:
+) -> NameReport:
     """Rename every file the plan settled on, in the order it settled them.
 
     In order because a name one track gives up may be the name the next
     one takes.
 
     Args:
-        name_plan: A plan produced by `plan_single_names`.
+        name_plan: A plan produced by `plan_names`.
         on_progress: Called with each file as it is dealt with.
 
     Returns:
@@ -785,7 +776,7 @@ def apply_single_names(
         if on_progress is not None:
             on_progress(track)
 
-    return SingleNameReport(renamed=renamed, failures=tuple(failures))
+    return NameReport(renamed=renamed, failures=tuple(failures))
 
 
 def mirror(match: Match) -> tuple[dict[Path, dict[Tag, str]], tuple[Path, ...]]:
@@ -821,8 +812,7 @@ def _paired(match: Match) -> tuple[dict[Path, Path], tuple[Path, ...]]:
     """Pair each converted track with the discography track it came from.
 
     The one place the two sides are lined up, so the tags and the
-    filenames of a singles collection cannot disagree about which track
-    is which.
+    filenames cannot disagree about which track is which.
 
     Args:
         match: A converted album and the discography album it came from.

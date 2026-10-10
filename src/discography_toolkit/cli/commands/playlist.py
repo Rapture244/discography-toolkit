@@ -20,7 +20,9 @@ beside the others.
 What the discography does decide is everything about the name: the
 index, the year, the front mark, the availability marker, an "(EP)".
 Only the quality word is read from the playlist's own files, since a
-FLAC album arrives here as Opus.
+FLAC album arrives here as Opus. The files inside follow too: each takes
+its discography twin's name, disc prefix and all, keeping only its own
+extension.
 
 The tags are read straight off the discography's own tracks, paired
 within the album by disc and track number. A converter copies them once,
@@ -34,10 +36,9 @@ That is what makes a second run a sync: rename or renumber an album in
 the discography, run again, and the playlist follows -- and unpin one
 there and the pin comes off here.
 
-Five passes per artist, in an order that cannot change: fold, then write
-the tags, then put a disc number on the filenames of a multi-disc album,
-then name a singles collection's files after the discography's, then
-write a cover.jpg from the art the tracks carry. That order is why
+Four passes per artist, in an order that cannot change: fold, then write
+the tags, then name every file after its discography twin, then write a
+cover.jpg from the art the tracks carry. That order is why
 there is no dry run -- a preview of the tag pass would describe folders
 that do not exist yet -- so the fold alone is shown before a single
 confirmation, as `organize` has.
@@ -73,7 +74,7 @@ from discography_toolkit.core.layout import (
 )
 from discography_toolkit.core.metadata import Tag, read_once
 from discography_toolkit.core.names import album_title, strip_artist_label
-from discography_toolkit.operations import discs, playlist as folding, tagging
+from discography_toolkit.operations import playlist as folding, tagging
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -121,8 +122,7 @@ class Synced:
         tagged: How many tracks had their tags written.
         gathered: How many tracks were moved into a singles collection
             the converter had split by year.
-        prefixed: How many filenames took a disc number.
-        renamed: How many singles took their discography name.
+        renamed: How many files took their discography twin's name.
         covered: How many loose covers were written.
         ambiguous: Playlist folders skipped because several discography
             albums share their title. Kept out of `notices`, which print
@@ -136,7 +136,6 @@ class Synced:
     folded: int = 0
     tagged: int = 0
     gathered: int = 0
-    prefixed: int = 0
     renamed: int = 0
     covered: int = 0
     ambiguous: tuple[Path, ...] = ()
@@ -146,14 +145,7 @@ class Synced:
     @property
     def changed(self) -> bool:
         """Whether anything about this artist actually moved."""
-        return bool(
-            self.folded
-            or self.tagged
-            or self.gathered
-            or self.prefixed
-            or self.renamed
-            or self.covered
-        )
+        return bool(self.folded or self.tagged or self.gathered or self.renamed or self.covered)
 
 
 # ==================================================================================== #
@@ -261,7 +253,7 @@ def playlist(
     typer.echo()
     typer.secho(f"{moves} album folder(s) will be moved or renamed.", fg=typer.colors.YELLOW)
     typer.secho(
-        "Each matched album is then tagged from the discography, prefixed, and covered.",
+        "Each matched album then takes its tags and filenames from the discography, and a cover.",
         fg=typer.colors.YELLOW,
     )
     typer.secho("There is no dry run.", fg=typer.colors.YELLOW)
@@ -439,7 +431,7 @@ def _sync(
     fold_plan: folding.PlaylistPlan,
     advance: Callable[[Path], None],
 ) -> Synced:
-    """Fold, tag and cover one artist's albums.
+    """Fold, tag, name and cover one artist's albums.
 
     In that order and only that order: the Album tag is read off the
     folder name the fold has just written, and the cover off the tracks
@@ -461,13 +453,12 @@ def _sync(
     placed: list[folding.Match] = [match for match in fold_plan.matches if match.target.is_dir()]
     settled: list[Path] = sorted({match.target for match in placed})
 
-    # One open per file across the four passes, where each used to open
+    # One open per file across the three passes, where each used to open
     # every track again. Per artist, so what is held stays one artist's
     # worth of embedded art.
     with read_once():
         tagged, tag_notices, tag_failures = _write_tags(placed, advance)
-        prefixed, disc_failures = _prefix_discs(settled)
-        renamed, name_notices, name_failures = _rename_singles(placed)
+        renamed, name_notices, name_failures = _rename_tracks(placed)
         covered, art_notices, art_failures = _write_covers(settled, advance)
 
     return Synced(
@@ -476,7 +467,6 @@ def _sync(
         folded=report.moved,
         tagged=tagged,
         gathered=report.gathered,
-        prefixed=prefixed,
         renamed=renamed,
         covered=covered,
         ambiguous=fold_plan.ambiguous,
@@ -484,23 +474,26 @@ def _sync(
         failures=(
             *report.failures,
             *tag_failures,
-            *disc_failures,
             *name_failures,
             *art_failures,
         ),
     )
 
 
-def _rename_singles(
+def _rename_tracks(
     placed: Sequence[folding.Match],
 ) -> tuple[int, tuple[Notice, ...], tuple[tuple[Path, str], ...]]:
-    """Name each single after the discography track it came from.
+    """Name each file after the discography track it came from.
 
-    Before the covers and after the discs, for two reasons. The cover
-    pass names a single's loose artwork from the track's stem, so a
-    rename afterwards would leave every "01.jpg" beside a file no longer
-    called "01". And the disc pass has nothing to do here anyway -- a
-    singles pile has no discs -- so the order between them is free.
+    No disc pass of its own: the discography's names already carry the
+    prefix, put there by `organize` and `align-tags`, so copying them
+    carries it across. A multi-disc album not yet prefixed there stays
+    unprefixed here until it is, rather than the two sides each settling
+    the name and undoing the other on every run.
+
+    Before the covers: the cover pass names a single's loose artwork from
+    the track's stem, so a rename afterwards would leave every "01.jpg"
+    beside a file no longer called "01".
 
     Args:
         placed: The matches whose folders are on disk.
@@ -514,9 +507,9 @@ def _rename_singles(
     failures: list[tuple[Path, str]] = []
 
     for match in placed:
-        name_plan = folding.plan_single_names(match)
+        name_plan = folding.plan_names(match)
         blocked.extend(name_plan.blocked)
-        report = folding.apply_single_names(name_plan)
+        report = folding.apply_names(name_plan)
         renamed += report.renamed
         failures.extend(report.failures)
 
@@ -524,35 +517,12 @@ def _rename_singles(
     if blocked:
         notices = (
             Notice(
-                summary=f"{len(blocked)} single(s) could not take their discography name",
+                summary=f"{len(blocked)} file(s) could not take their discography name",
                 details=tuple(f"{track.name!r} -- that name is already taken" for track in blocked),
             ),
         )
 
     return renamed, notices, tuple(failures)
-
-
-def _prefix_discs(settled: Sequence[Path]) -> tuple[int, tuple[tuple[Path, str], ...]]:
-    """Put each multi-disc track's number at the front of its filename.
-
-    The same pass the discography gets, for the same reason: a converter
-    writes one flat folder whatever the album was, and a flat folder
-    sorted by name is the only view a phone offers. Run after the tags,
-    since the number it puts on the filename is the settled one just
-    written.
-
-    Args:
-        settled: The playlist's album folders, as they now stand.
-
-    Returns:
-        How many files took a prefix, and what failed.
-    """
-    if not settled:
-        return 0, ()
-
-    tracks: list[Path] = [track for album in settled for track in album_tracks(album)]
-    report = discs.apply(discs.plan(settled, tracks))
-    return report.renamed, report.failures
 
 
 def _write_tags(
@@ -900,10 +870,7 @@ def _echo_artist(result: Synced) -> None:
 
     if result.changed:
         done: str = f"{result.folded} folded, {result.tagged} tagged"
-        typer.secho(
-            f"      {done}, {result.prefixed} prefixed, {result.covered} cover(s) written",
-            fg=typer.colors.GREEN,
-        )
+        typer.secho(f"      {done}, {result.covered} cover(s) written", fg=typer.colors.GREEN)
         if result.gathered:
             typer.secho(
                 f"      {result.gathered} single(s) gathered into one folder",
@@ -911,7 +878,7 @@ def _echo_artist(result: Synced) -> None:
             )
         if result.renamed:
             typer.secho(
-                f"      {result.renamed} single(s) named after the discography",
+                f"      {result.renamed} file(s) named after the discography",
                 fg=typer.colors.GREEN,
             )
     elif result.matched:
