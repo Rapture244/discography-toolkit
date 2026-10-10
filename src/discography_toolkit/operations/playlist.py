@@ -398,6 +398,26 @@ def loose_albums(root: Path, homes: Iterable[Path]) -> tuple[list[Path], list[Pa
     return albums, unreadable
 
 
+def by_title(albums: Iterable[Path]) -> dict[str, list[Path]]:
+    """Group discography albums by the title a playlist folder is matched on.
+
+    The one place the matching key is made, so the warning shown before a
+    run and the match made during it cannot disagree about which albums
+    share a title.
+
+    Args:
+        albums: Discography album folders.
+
+    Returns:
+        Each casefolded title mapped to the albums carrying it, in the
+        order given.
+    """
+    grouped: dict[str, list[Path]] = {}
+    for album in albums:
+        grouped.setdefault(names.album_title(album.name).casefold(), []).append(album)
+    return grouped
+
+
 def plan(
     folders: Sequence[tuple[Path, Path]],
     disco_albums: Sequence[Path],
@@ -424,9 +444,7 @@ def plan(
     Returns:
         What would move, and everything that could not be settled.
     """
-    disco: dict[str, list[Path]] = defaultdict(list)
-    for album in disco_albums:
-        disco[names.album_title(album.name).casefold()].append(album)
+    disco: dict[str, list[Path]] = by_title(disco_albums)
 
     claims: defaultdict[str, list[tuple[Path, Path]]] = defaultdict(list)
     untagged: list[Path] = []

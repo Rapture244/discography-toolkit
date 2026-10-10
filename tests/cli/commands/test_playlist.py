@@ -483,6 +483,44 @@ def test_the_confirmation_names_the_work_and_the_target(
     )
 
     assert "Sync 1 album(s) beneath 'playlist'?" in result.output
+    assert "discography problem" not in result.output
+
+
+def test_a_title_two_albums_share_is_warned_before_and_skipped(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """A shared title is named before the prompt, and its folder left alone.
+
+    Matching is by title, so a playlist folder whose title two discography
+    albums share cannot be told which one it is. The warning names both
+    albums as the discography holds them -- the fix is there -- and comes
+    before the confirmation, so it can be acted on before anything runs.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    disco: Path = tmp_path / "disco" / "Brian Bennett - [2 • 2F • 0L • 0M]"
+    (disco / "12. (1979) - The World Around Us [FLAC]").mkdir(parents=True)
+    (disco / "FLAC" / "27. (1998) - The World Around Us [FLAC]").mkdir(parents=True)
+
+    playlist: Path = tmp_path / "playlist"
+    playlist.mkdir()
+    folder: Path = album("playlist/Brian Bennett - The World Around Us", tag="The World Around Us")
+
+    result = runner.invoke(
+        app,
+        ["playlist", "--path", str(disco), "--converted", str(playlist)],
+        input="y\n",
+    )
+
+    warning: int = result.output.index("discography problem")
+    assert warning < result.output.index("Sync 1 album(s)")
+    assert "'12. (1979) - The World Around Us [FLAC]'" in result.output
+    assert "'FLAC/27. (1998) - The World Around Us [FLAC]'" in result.output
+    assert "1 playlist folder(s) skipped" in result.output
+    assert folder.is_dir()
+    assert album_of(folder / "01.flac") == "The World Around Us"
 
 
 def test_refusing_the_prompt_changes_nothing(album: Callable[..., Path], tmp_path: Path) -> None:

@@ -88,6 +88,8 @@ class Artist:
 
     Attributes:
         name: The discography folder's name without its count label.
+        folder: That discography folder, which its albums are shown
+            relative to.
         region: The discography folder holding them -- "Japan", "Tuva".
             Empty when the run was pointed at the artist itself, there
             being nothing above them in scope.
@@ -99,6 +101,7 @@ class Artist:
     """
 
     name: str
+    folder: Path
     region: str
     albums: tuple[Path, ...]
     homes: tuple[Path, ...]
@@ -121,6 +124,9 @@ class Synced:
         prefixed: How many filenames took a disc number.
         renamed: How many singles took their discography name.
         covered: How many loose covers were written.
+        ambiguous: Playlist folders skipped because several discography
+            albums share their title. Kept out of `notices`, which print
+            yellow: this one is a fault to fix, not a note.
         notices: What the run saw but would not act on.
         failures: `(path, reason)` for each operation that failed.
     """
@@ -133,6 +139,7 @@ class Synced:
     prefixed: int = 0
     renamed: int = 0
     covered: int = 0
+    ambiguous: tuple[Path, ...] = ()
     notices: tuple[Notice, ...] = ()
     failures: tuple[tuple[Path, str], ...] = field(default=())
 
@@ -249,6 +256,7 @@ def playlist(
 
     moves: int = sum(len(plan.pending) for _, plan in planned)
     _echo_moves(planned)
+    _echo_clashes(workable)
 
     typer.echo()
     typer.secho(f"{moves} album folder(s) will be moved or renamed.", fg=typer.colors.YELLOW)
@@ -346,7 +354,7 @@ def _gather(
     owners, unclaimed = _assign(loose, titles)
 
     artists: list[Artist] = []
-    for name in names.values():
+    for folder, name in names.items():
         found = homes.get(name, [])
         # Through `discover_albums` rather than a plain listing, so a
         # pinned container settled on an earlier run is opened rather than
@@ -363,6 +371,7 @@ def _gather(
         artists.append(
             Artist(
                 name=name,
+                folder=folder,
                 region=regions[name],
                 albums=albums[name],
                 homes=tuple(found),
@@ -470,6 +479,7 @@ def _sync(
         prefixed=prefixed,
         renamed=renamed,
         covered=covered,
+        ambiguous=fold_plan.ambiguous,
         notices=(*_fold_notices(fold_plan), *tag_notices, *name_notices, *art_notices),
         failures=(
             *report.failures,
@@ -671,7 +681,6 @@ def _fold_notices(fold_plan: folding.PlaylistPlan) -> tuple[Notice, ...]:
     found: tuple[tuple[Sequence[Path], str], ...] = (
         (fold_plan.unmatched, "folder(s) match no album in the discography"),
         (fold_plan.untagged, "folder(s) carry no Album tag to match on"),
-        (fold_plan.ambiguous, "folder(s) name several albums at once"),
     )
     notices: list[Notice] = [
         Notice(
@@ -836,6 +845,51 @@ def _echo_moves(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
             typer.secho(f"        \u2192 {landing!r}", fg=typer.colors.GREEN)
 
 
+def _echo_clashes(artists: Sequence[Artist]) -> None:
+    """Name every title several of an artist's discography albums share.
+
+    Shown before the confirmation, in red: a playlist folder is matched
+    on its title alone, so one carrying a shared title cannot be told
+    which album it is and is skipped. The fault and the fix -- retitling
+    one of them -- are both in the discography, so the albums are named
+    as the discography holds them.
+
+    Every shared title is listed, not only those a folder hits this run,
+    since the next conversion of either album lands on the same wall.
+    Only the artists being synced are checked: one with nothing in the
+    playlist has no folder for a clash to skip.
+
+    Args:
+        artists: The artists this run is about to sync.
+    """
+    for artist in artists:
+        clashes: list[list[Path]] = [
+            albums for albums in folding.by_title(artist.albums).values() if len(albums) > 1
+        ]
+        if not clashes:
+            continue
+
+        problem: str = f"{len(clashes)} title(s) used by more than one album in the discography"
+        effect: str = "Playlist folders with such a title can't be matched to one album"
+        typer.secho(
+            f"\n  {artist.name} -- discography problem: {problem}.",
+            fg=typer.colors.RED,
+            bold=True,
+        )
+        typer.secho(f"  {effect}, so they will be skipped.", fg=typer.colors.RED)
+        for albums in clashes:
+            title: str = album_title(albums[0].name)
+            typer.secho(
+                f'      "{title}" is the title of {len(albums)} albums in the discography:',
+                fg=typer.colors.RED,
+            )
+            for album in albums:
+                # Quoted by hand and with forward slashes, as `_echo_moves`
+                # shows a folder change: repr would double a backslash.
+                where: str = album.relative_to(artist.folder).as_posix()
+                typer.secho(f"          '{where}'", fg=typer.colors.BRIGHT_BLACK)
+
+
 def _echo_artist(result: Synced) -> None:
     """Print one artist's line, with anything needing an eye beneath it.
 
@@ -866,6 +920,15 @@ def _echo_artist(result: Synced) -> None:
         typer.secho(
             "      nothing here could be matched to the discography", fg=typer.colors.YELLOW
         )
+
+    if result.ambiguous:
+        why: str = "title matches several albums in the discography (listed before the run)"
+        typer.secho(
+            f"      {len(result.ambiguous)} playlist folder(s) skipped -- their {why}",
+            fg=typer.colors.RED,
+        )
+        for folder in result.ambiguous:
+            typer.secho(f"          {folder.name!r}", fg=typer.colors.BRIGHT_BLACK)
 
     if result.failures:
         typer.secho(f"      {len(result.failures)} operation(s) failed", fg=typer.colors.RED)
