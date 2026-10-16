@@ -46,12 +46,6 @@ if TYPE_CHECKING:
 # left a file behind if a run is interrupted.
 _STAGING_PREFIX: str = ".__discs__"
 
-# What separates a disc number from the filename it fronts. A full stop
-# rather than a space or a dash: those already appear in the names this
-# sits in front of, and the prefix has to be told from them to be found
-# again on the next run.
-_SEPARATOR: str = "."
-
 
 # ==================================================================================== #
 #                                     RESULT TYPES                                     #
@@ -71,7 +65,7 @@ class Prefix:
     @property
     def new_name(self) -> str:
         """The filename it should have, prefixed with its disc."""
-        return f"{self.disc}{_SEPARATOR}{self.track.name}"
+        return f"{self.disc}{names.DISC_SEPARATOR}{self.track.name}"
 
     @property
     def needs_rename(self) -> bool:
@@ -82,7 +76,7 @@ class Prefix:
         already. Only an exact match counts, so a run over a settled
         album renames nothing and a second run cannot stack "1.1.".
         """
-        return not self.track.name.startswith(f"{self.disc}{_SEPARATOR}")
+        return not self.track.name.startswith(f"{self.disc}{names.DISC_SEPARATOR}")
 
     @property
     def target(self) -> Path:

@@ -331,11 +331,10 @@ def test_a_messy_artist_is_fully_laid_out(messy_artist: Callable[[], Path]) -> N
     }
 
 
-def test_track_filenames_are_kept(messy_artist: Callable[[], Path]) -> None:
-    """An album's tracks keep the names they arrived with, through every step.
+def test_a_track_without_its_tags_keeps_its_name(messy_artist: Callable[[], Path]) -> None:
+    """A track with no number and no title has nothing to be named from.
 
-    Only a single's name is rebuilt; an ordinary track is moved with its
-    album and renamed by nothing.
+    So it keeps the name it arrived with, through every step.
 
     Args:
         messy_artist: Factory building the artist.
@@ -348,6 +347,35 @@ def test_track_filenames_are_kept(messy_artist: Callable[[], Path]) -> None:
     laid_out: Path = parent / "Miles Davis - [4 \u2022 2F \u2022 1L \u2022 1M]"
     tracks: set[str] = {p.name for p in laid_out.rglob("*.flac")}
     assert tracks == {"a track.flac"}
+
+
+def test_a_track_is_named_from_its_tags_last(fresh_shelf: Callable[[], Path]) -> None:
+    """The name is built from the tags as the tag pass left them.
+
+    The Track tag goes in as "1" and the name comes out "01": the padding
+    is the tag pass's, so the name can only be right if it is built after
+    it. A second run renames nothing.
+
+    Args:
+        fresh_shelf: Factory building the shelf.
+    """
+    shelf: Path = fresh_shelf()
+    arrived: Path = shelf / "Miles Davis" / "(1959) - kind of blue" / "01 - so what.flac"
+    metadata.write(arrived, {Tag.TRACK: "1"})
+
+    first = runner.invoke(app, ["organize", "--path", str(shelf)], input="y\n")
+    second = runner.invoke(app, ["organize", "--path", str(shelf)], input="y\n")
+
+    assert first.exit_code == 0
+    album: Path = (
+        shelf
+        / "Miles Davis - [1 \u2022 1F \u2022 0L \u2022 0M]"
+        / "01. (1959) - Kind of Blue [FLAC]"
+    )
+    (track,) = album.glob("*.flac")
+    title: str = metadata.read(track, [Tag.TITLE])[Tag.TITLE]
+    assert track.name == f"01 - {title}.flac"
+    assert "nothing to change" in second.stdout
 
 
 def test_running_twice_settles(messy_artist: Callable[[], Path]) -> None:

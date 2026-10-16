@@ -20,6 +20,12 @@ preview of step two would be a preview of a tree that does not exist
 yet, since step one has not run. A single confirmation, covering both
 halves, stands in for one.
 
+Last, once the tags are written, every album track takes its filename
+from them -- "01 - So What", or "2.01 - So What" on an album of several
+discs. Last because it reads the number, the disc and the title the tag
+pass has just settled; built any earlier, the name would be built from
+tags about to change, and the next run would rename the file again.
+
 An artist is checked before any of it runs, and skipped whole where the
 check fails. Two FLAC containers cannot be merged without guessing. A
 pinned "00." container anywhere but the artist's root is a shape a
@@ -65,6 +71,9 @@ from discography_toolkit.cli.console import (
     echo_banner,
     echo_failures,
     echo_notices,
+    echo_result,
+    make_advancer,
+    make_progress,
 )
 from discography_toolkit.cli.scope import confirm_or_exit, resolve_path
 from discography_toolkit.core import names
@@ -245,15 +254,21 @@ def organize(
     tracks: list[Path] = _outside(find_audio_files(root), refused)
 
     if not albums:
-        _echo_summary(results, skipped, tagged=0, settled=0, prefixed=0, failures=0)
+        _echo_summary(results, skipped, tagged=0, settled=0, prefixed=0, named=0, failures=0)
         return
 
     typer.secho("\nTags", fg=typer.colors.CYAN, bold=True)
     cover_report, tag_report, disc_report = align_tags.run(albums, tracks, labelled, credit)
+    # Listed again rather than reusing `tracks`: the disc prefixing has
+    # just renamed some of the files it names.
+    name_report = _name_tracks(_outside(find_audio_files(root), refused), labelled)
 
     settled: int = cover_report.written + cover_report.renamed + cover_report.embedded
     failures: int = (
-        len(cover_report.failures) + len(tag_report.failures) + len(disc_report.failures)
+        len(cover_report.failures)
+        + len(tag_report.failures)
+        + len(disc_report.failures)
+        + len(name_report.failures)
     )
     _echo_summary(
         results,
@@ -261,6 +276,7 @@ def organize(
         tagged=tag_report.written,
         settled=settled,
         prefixed=disc_report.renamed,
+        named=name_report.renamed,
         failures=failures,
     )
 
@@ -541,7 +557,7 @@ def _notices(
             "single(s) not renamed -- the name is already taken",
         ),
         (
-            tuple(track.name for track in single_plan.undated),
+            tuple(track.name for track in single_plan.unnamed),
             "single(s) not renamed -- no year or no title to build a name from",
         ),
         (
@@ -558,6 +574,55 @@ def _notices(
         for names, phrase in found
         if names
     )
+
+
+# ==================================================================================== #
+#                                    THE FILENAMES                                     #
+# ==================================================================================== #
+def _name_tracks(tracks: Sequence[Path], artists: Sequence[Path]) -> track_naming.TrackNameReport:
+    """Name every album track from its tags, as the run's last step.
+
+    Args:
+        tracks: Every audio file in scope, as the disc prefixing left
+            them.
+        artists: The artist folders, for the per-artist sub-bars.
+
+    Returns:
+        What the renaming did.
+    """
+    with make_progress() as progress:
+        advance = make_advancer(progress, "Files: reading", tracks, artists)
+        name_plan = track_naming.plan_album_tracks(tracks, on_progress=advance)
+
+    report = track_naming.TrackNameReport()
+    if name_plan.pending:
+        with make_progress() as progress:
+            renaming: list[Path] = [outcome.track for outcome in name_plan.pending]
+            advance = make_advancer(progress, "Files: renaming", renaming, artists)
+            report = track_naming.apply(name_plan, on_progress=advance)
+
+    # Named with their album, since a run over a shelf reports tracks
+    # from any of hundreds, and "01.flac" alone says nowhere to look.
+    found: tuple[tuple[tuple[Path, ...], str], ...] = (
+        (
+            tuple(outcome.track for outcome in name_plan.collisions),
+            "file(s) not renamed -- the name is already taken",
+        ),
+        (
+            name_plan.unnamed,
+            "file(s) not renamed -- no track number or no title to build a name from",
+        ),
+    )
+    notices: tuple[Notice, ...] = tuple(
+        Notice(
+            summary=f"{len(left)} {phrase}",
+            details=tuple(f"{track.parent.name!r}/{track.name!r}" for track in left),
+        )
+        for left, phrase in found
+        if left
+    )
+    echo_result("Files", report.renamed, "named from their tags", notices, report.failures)
+    return report
 
 
 # ==================================================================================== #
@@ -666,6 +731,7 @@ def _echo_summary(
     tagged: int,
     settled: int,
     prefixed: int,
+    named: int,
     failures: int,
 ) -> None:
     """Print the closing totals across both halves.
@@ -683,6 +749,7 @@ def _echo_summary(
         tagged: How many files the tag pass wrote.
         settled: How many cover changes were settled.
         prefixed: How many files took a disc prefix.
+        named: How many album tracks took their name from their tags.
         failures: How many write operations failed across the run.
     """
     changed: int = sum(1 for result in results if result.changed)
@@ -696,6 +763,8 @@ def _echo_summary(
         parts.append(f"{tagged} file(s) tagged")
     if prefixed:
         parts.append(f"{prefixed} file(s) prefixed with their disc")
+    if named:
+        parts.append(f"{named} file(s) named from their tags")
 
     checked: str = f"{len(results)} artist(s) checked"
     closing: str = f"{checked}; {', '.join(parts)}" if parts else f"{checked}, nothing to change"

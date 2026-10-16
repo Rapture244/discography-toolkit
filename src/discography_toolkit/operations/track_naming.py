@@ -1,26 +1,29 @@
 # src/discography_toolkit/operations/track_naming.py
-"""Settling the filename of every single.
+"""Settling the filename of every track, from its own tags.
 
-An ordinary track keeps the name it arrived with. Its album folder
-already says what it is, and recasing its filename settled nothing a
-person wanted settled -- so it is not planned at all, and a flat list of
-tracks can be handed over without sorting it first.
+Two shapes, told apart by the folder holding the track. A single is
+named "(2019-05) - Some Song", from its Date and Title: it shares one
+folder with every other single the artist released, so a position in a
+running order would be inventing one, and the date sorts them instead.
+Every other track is named "01 - So What", from its Track and Title,
+with its disc in front -- "2.01 - So What" -- on an album of several.
 
-A single is rebuilt. It shares one folder with every other single the
-artist released, so unlike every other track it has no folder of its own
-saying what it is -- and its name is read out of its own Date and Title
-instead, as "(2019-05) - Some Song". That is the one place in the
-toolkit where a name comes from the tags rather than the tags from a
-name, and it is why this reads them.
+The two are planned apart because they run at different points. A
+single is named during the layout, from the tags its ripper wrote. An
+album track is named last, after the tag pass, since its number, disc
+and title are exactly what that pass settles -- named any earlier, it
+would be renamed again on the next run.
 
-A single carrying no year, or no title, is left exactly as it is and
-reported. Both are a person's to fill in, and a name invented around a
-missing one would be a guess written to disk.
+A track whose tags cannot say -- no year or no title for a single, no
+track number or no title for an album track -- is left exactly as it is
+and reported. Each is a person's to fill in, and a name invented around
+a missing one would be a guess written to disk.
 
-Singles clash when two releases of one title in one month settle on
-the same name, or when the name one wants is already held by another. Renaming into a clash would have one
-file quietly overwrite the other, so a clash is reported and refused
-rather than applied.
+Two tracks clash when they settle on one name, or when the name one
+wants is already held by another. Renaming into a clash would have one
+file quietly overwrite the other, and which of two deserves the name is
+not a rule's to pick, so every track in a clash is reported and none is
+renamed.
 
 Planning never writes. Applying renames each track, routing a change
 that only alters case through a staging name -- on a case-insensitive
@@ -30,6 +33,7 @@ rejected or silently does nothing depending on the platform.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -55,7 +59,7 @@ _STAGING_PREFIX: str = ".__track_naming__"
 # ==================================================================================== #
 @dataclass(frozen=True, slots=True)
 class TrackName:
-    """What one single's filename should become.
+    """What one track's filename should become.
 
     Attributes:
         track: The file as it stands.
@@ -85,13 +89,14 @@ class TrackNamePlan:
     """What a run would rename, before anything is written.
 
     Attributes:
-        outcomes: One entry per single examined, in the order given.
-        undated: Singles left alone because they carry no year or no
-            title to build a name from.
+        outcomes: One entry per track examined, in the order given.
+        unnamed: Tracks left alone because their tags cannot build a
+            name -- no year or no title for a single, no track number or
+            no title for an album track.
     """
 
     outcomes: tuple[TrackName, ...]
-    undated: tuple[Path, ...] = ()
+    unnamed: tuple[Path, ...] = ()
 
     @property
     def pending(self) -> tuple[TrackName, ...]:
@@ -100,7 +105,7 @@ class TrackNamePlan:
 
     @property
     def collisions(self) -> tuple[TrackName, ...]:
-        """Singles whose name is taken, which cannot be renamed."""
+        """Tracks whose name is taken, which cannot be renamed."""
         return tuple(o for o in self.outcomes if o.collision)
 
 
@@ -126,10 +131,10 @@ def plan(
 ) -> TrackNamePlan:
     """Work out each single's settled name, and which names clash.
 
-    A track in a singles folder is rebuilt from its own tags; every other
-    keeps its name and is left out of the plan. Which it is comes from the
-    folder holding it, so a caller hands over a flat list of tracks and
-    needs to know nothing about the distinction.
+    Only the tracks in a singles folder are planned; an album track is
+    `plan_album_tracks`'s, at the end of the run. Which it is comes from
+    the folder holding it, so a caller hands over a flat list of tracks
+    and needs to know nothing about the distinction.
 
     Args:
         tracks: The audio files to examine. Discovery belongs to the
@@ -142,14 +147,61 @@ def plan(
         One outcome per single, in the order given, and the singles that
         could not be named.
     """
+    return _plan(
+        tracks, lambda track: names.is_singles(track.parent.name), _single_stem, on_progress
+    )
+
+
+def plan_album_tracks(
+    tracks: Sequence[Path],
+    on_progress: Callable[[Path], None] | None = None,
+) -> TrackNamePlan:
+    """Work out each album track's settled name, and which names clash.
+
+    Every track outside a singles folder. Meant to run after the tag
+    pass, whose settled number, disc and title the name is built from.
+
+    Args:
+        tracks: The audio files to examine. Discovery belongs to the
+            caller.
+        on_progress: Called with each track as it is examined.
+
+    Returns:
+        One outcome per album track, in the order given, and the tracks
+        that could not be named.
+    """
+    return _plan(
+        tracks, lambda track: not names.is_singles(track.parent.name), _album_stem, on_progress
+    )
+
+
+def _plan(
+    tracks: Sequence[Path],
+    wanted: Callable[[Path], bool],
+    stem_of: Callable[[Path], str | None],
+    on_progress: Callable[[Path], None] | None,
+) -> TrackNamePlan:
+    """Build each wanted track's name and find the clashes, without writing.
+
+    Args:
+        tracks: The audio files to examine.
+        wanted: Whether a track is one this plan names.
+        stem_of: Reads a track's stem out of its tags, `None` when they
+            cannot say.
+        on_progress: Called with each track as it is examined.
+
+    Returns:
+        One outcome per wanted track, and the ones that could not be
+        named.
+    """
     drafts: list[tuple[Path, str]] = []
-    undated: list[Path] = []
+    unnamed: list[Path] = []
 
     for track in tracks:
-        if names.is_singles(track.parent.name):
-            stem: str | None = _single_stem(track)
+        if wanted(track):
+            stem: str | None = stem_of(track)
             if stem is None:
-                undated.append(track)
+                unnamed.append(track)
             drafts.append((track, track.name if stem is None else f"{stem}{track.suffix}"))
         if on_progress is not None:
             on_progress(track)
@@ -161,7 +213,7 @@ def plan(
         TrackName(track=track, new_name=new_name, collision=track in clashing)
         for track, new_name in drafts
     )
-    return TrackNamePlan(outcomes=outcomes, undated=tuple(undated))
+    return TrackNamePlan(outcomes=outcomes, unnamed=tuple(unnamed))
 
 
 def _single_stem(track: Path) -> str | None:
@@ -181,11 +233,30 @@ def _single_stem(track: Path) -> str | None:
     return names.single_stem(current.get(Tag.DATE, ""), current.get(Tag.TITLE, ""))
 
 
+def _album_stem(track: Path) -> str | None:
+    """Read one album track's name out of its own tags.
+
+    Args:
+        track: The album track to read.
+
+    Returns:
+        Its stem, or `None` when the tags cannot say -- no number, no
+        title, or a file that will not open.
+    """
+    try:
+        current: dict[Tag, str] = metadata.read(track, [Tag.DISC, Tag.TRACK, Tag.TITLE])
+    except Exception:  # noqa: BLE001 - a corrupt file is left as it is, not raised on
+        return None
+    return names.track_stem(
+        current.get(Tag.DISC, ""), current.get(Tag.TRACK, ""), current.get(Tag.TITLE, "")
+    )
+
+
 def apply(
     name_plan: TrackNamePlan,
     on_progress: Callable[[Path], None] | None = None,
 ) -> TrackNameReport:
-    """Rename every single the plan cleared, leaving clashes untouched.
+    """Rename every track the plan cleared, leaving clashes untouched.
 
     Only `pending` is renamed -- the tracks that changed and did not
     clash -- so a clash is never applied. A rename that fails is recorded
@@ -228,11 +299,14 @@ def _clashing(changing: Sequence[tuple[Path, str]]) -> set[Path]:
     Checked per folder, since `with_name` keeps the parent: two albums
     may each hold a track of the same name without clashing.
 
+    Every track claiming one name is refused, not all but the first:
+    which of them deserves it is not a rule's to pick.
+
     A file whose target is held by another that is itself moving away is
-    refused all the same -- two singles swapping names between them.
-    Refusing is the conservative answer: the alternative is
-    ordering the moves and staging the cycle, for a case that means two
-    singles were mislabelled.
+    refused all the same -- two tracks swapping names between them.
+    Refusing is the conservative answer: the alternative is ordering the
+    moves and staging the cycle, for a case that means two tracks were
+    mislabelled.
 
     Args:
         changing: `(track, new_name)` for every track whose name changes.
@@ -240,14 +314,13 @@ def _clashing(changing: Sequence[tuple[Path, str]]) -> set[Path]:
     Returns:
         The tracks that cannot be renamed safely.
     """
-    claimed: set[Path] = set()
+    claims: Counter[Path] = Counter(track.with_name(new_name) for track, new_name in changing)
     clashing: set[Path] = set()
 
     for track, new_name in changing:
         target: Path = track.with_name(new_name)
         taken_on_disk: bool = target.exists() and not target.samefile(track)
-        if taken_on_disk or target in claimed:
+        if taken_on_disk or claims[target] > 1:
             clashing.add(track)
-        claimed.add(target)
 
     return clashing

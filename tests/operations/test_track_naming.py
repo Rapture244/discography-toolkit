@@ -78,9 +78,10 @@ def names_on_disk(track: Path) -> list[str]:
 #                                   ORDINARY TRACKS                                    #
 # ==================================================================================== #
 def test_an_ordinary_track_keeps_its_name(album: Callable[..., list[Path]]) -> None:
-    """A track whose album folder says what it is is not planned at all.
+    """Singles naming leaves an album track out of its plan entirely.
 
-    Lowercase, doubled spaces, shouting: whatever it arrived as stays.
+    Its name is `plan_album_tracks`'s, built at the end of the run once
+    the tags it reads are settled -- not here, from tags about to change.
 
     Args:
         album: Factory making files.
@@ -94,11 +95,11 @@ def test_an_ordinary_track_keeps_its_name(album: Callable[..., list[Path]]) -> N
     result = track_naming.plan(tracks)
 
     assert result.outcomes == ()
-    assert result.undated == ()
+    assert result.unnamed == ()
 
 
 def test_an_ordinary_track_is_never_renamed(album: Callable[..., list[Path]]) -> None:
-    """Applying the plan leaves every ordinary name exactly as found.
+    """Applying the singles plan leaves every album track's name as found.
 
     Args:
         album: Factory making files.
@@ -236,7 +237,7 @@ def test_a_single_with_no_date_is_left_alone_and_reported(
 
     result = track_naming.plan(tracks)
 
-    assert result.undated == (tracks[0],)
+    assert result.unnamed == (tracks[0],)
     assert result.pending == ()
     assert names_on_disk(tracks[0]) == ["whatever.flac"]
 
@@ -253,14 +254,16 @@ def test_a_single_with_no_title_is_left_alone_and_reported(
 
     result = track_naming.plan(tracks)
 
-    assert result.undated == (tracks[0],)
+    assert result.unnamed == (tracks[0],)
     assert result.pending == ()
 
 
 def test_two_singles_settling_on_one_name_collide(
     singles: Callable[..., list[Path]],
 ) -> None:
-    """Two releases of one title in one month cannot both take the name.
+    """Two releases of one title in one month: neither takes the name.
+
+    Which of them deserves it is not a rule's to pick.
 
     Args:
         singles: Factory making tagged singles.
@@ -272,8 +275,8 @@ def test_two_singles_settling_on_one_name_collide(
 
     result = track_naming.plan(tracks)
 
-    assert len(result.pending) == 1
-    assert len(result.collisions) == 1
+    assert result.pending == ()
+    assert len(result.collisions) == 2
 
 
 def test_renaming_a_single_is_idempotent(singles: Callable[..., list[Path]]) -> None:
@@ -342,11 +345,9 @@ def test_a_collision_is_not_renamed(singles: Callable[..., list[Path]]) -> None:
 
     _ = track_naming.apply(track_naming.plan(tracks))
 
-    # Both files survive: one took the name, the other kept its own
-    # rather than overwrite it.
-    surviving: list[str] = names_on_disk(tracks[0])
-    assert "(2019-05) - Some Song.flac" in surviving
-    assert len(surviving) == 2
+    # Both files survive under the names they had: neither took the
+    # contested one, so nothing could be written over.
+    assert names_on_disk(tracks[0]) == ["a.flac", "b.flac"]
 
 
 # ==================================================================================== #
@@ -482,3 +483,112 @@ def test_progress_is_reported_for_every_rename(singles: Callable[..., list[Path]
     _ = track_naming.apply(plan, on_progress=seen.append)
 
     assert seen == [o.track for o in plan.pending]
+
+
+# ==================================================================================== #
+#                                     ALBUM TRACKS                                     #
+# ==================================================================================== #
+@pytest.fixture()
+def tagged(tmp_path: Path) -> Callable[..., list[Path]]:
+    """Return a factory making album tracks carrying their own tags.
+
+    Args:
+        tmp_path: Pytest's per-test temporary directory.
+
+    Returns:
+        A callable taking `(filename, tags)` pairs and returning the
+        paths, in order.
+    """
+
+    def build(
+        *tracks: tuple[str, dict[Tag, str]], folder: str = "01. (1959) - Kind of Blue"
+    ) -> list[Path]:
+        base: Path = tmp_path / folder
+        base.mkdir(parents=True, exist_ok=True)
+        made: list[Path] = []
+        for name, tags in tracks:
+            track: Path = base / name
+            silence(track)
+            metadata.write(track, tags)
+            made.append(track)
+        return made
+
+    return build
+
+
+def test_an_album_track_is_named_from_its_number_and_title(
+    tagged: Callable[..., list[Path]],
+) -> None:
+    """The number is padded, and a title's slash made legal.
+
+    Args:
+        tagged: Factory making tagged album tracks.
+    """
+    tracks: list[Path] = tagged(
+        ("whatever.flac", {Tag.TRACK: "1", Tag.TITLE: "So What"}),
+        ("other.flac", {Tag.TRACK: "02", Tag.TITLE: "Blue/Green"}),
+    )
+
+    report = track_naming.apply(track_naming.plan_album_tracks(tracks))
+
+    assert report.renamed == 2
+    assert names_on_disk(tracks[0]) == ["01 - So What.flac", "02 - Blue-Green.flac"]
+
+
+def test_an_album_of_several_discs_keeps_its_disc_in_front(
+    tagged: Callable[..., list[Path]],
+) -> None:
+    """In the disc pass's own form, so that pass finds nothing to add.
+
+    Args:
+        tagged: Factory making tagged album tracks.
+    """
+    tracks: list[Path] = tagged(
+        ("a.flac", {Tag.DISC: "1", Tag.TRACK: "01", Tag.TITLE: "Intro"}),
+        ("b.flac", {Tag.DISC: "2", Tag.TRACK: "01", Tag.TITLE: "Intro"}),
+    )
+
+    _ = track_naming.apply(track_naming.plan_album_tracks(tracks))
+
+    assert names_on_disk(tracks[0]) == ["1.01 - Intro.flac", "2.01 - Intro.flac"]
+
+
+def test_an_album_track_with_no_title_is_left_and_reported(
+    tagged: Callable[..., list[Path]],
+) -> None:
+    """A name invented around a missing title would be a guess on disk.
+
+    Args:
+        tagged: Factory making tagged album tracks.
+    """
+    tracks: list[Path] = tagged(("a.flac", {Tag.TRACK: "01"}))
+
+    result = track_naming.plan_album_tracks(tracks)
+
+    assert result.unnamed == (tracks[0],)
+    assert result.pending == ()
+
+
+def test_singles_are_left_to_their_own_naming(singles: Callable[..., list[Path]]) -> None:
+    """A single has no running order, so "Track - Title" is not its shape.
+
+    Args:
+        singles: Factory making tagged singles.
+    """
+    tracks: list[Path] = singles(("whatever.flac", "2019-05", "Some Song"))
+
+    assert track_naming.plan_album_tracks(tracks).outcomes == ()
+
+
+def test_naming_an_album_track_twice_renames_nothing(tagged: Callable[..., list[Path]]) -> None:
+    """A file already wearing its name is not touched on the next run.
+
+    Args:
+        tagged: Factory making tagged album tracks.
+    """
+    tracks: list[Path] = tagged(("whatever.flac", {Tag.TRACK: "01", Tag.TITLE: "So What"}))
+    parent: Path = tracks[0].parent
+
+    _ = track_naming.apply(track_naming.plan_album_tracks(tracks))
+
+    assert track_naming.plan_album_tracks(list(parent.iterdir())).pending == ()

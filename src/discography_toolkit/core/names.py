@@ -27,6 +27,13 @@ if TYPE_CHECKING:
 # joins with it, and the number settling below splits on it.
 MULTIPLE: Final[str] = "; "
 
+# What separates a disc number from the filename it fronts. A full stop
+# rather than a space or a dash: those already appear in the names this
+# sits in front of, and the prefix has to be told from them to be found
+# again on the next run. Here rather than in `discs`, since a track's
+# name is built around it as well as prefixed with it.
+DISC_SEPARATOR: Final[str] = "."
+
 # The count label an artist folder carries: "[90 • 60F • 0L • 30M]", or an
 # older "[M31 on 90]". Anchored to the end, so a bracketed number earlier
 # in the name is part of the title.
@@ -1110,11 +1117,12 @@ def date_prefix(tag: str) -> str | None:
 def single_stem(date: str, title: str) -> str | None:
     """Build the filename stem a single should carry, from its own tags.
 
-    The one place in the toolkit where a name is read out of the tags
-    rather than the tags out of a name. Everywhere else the folder is
-    the canonical form and every value comes off it -- but a single has
-    no folder of its own, sharing one with every other single the artist
-    released, so its own tags are the only record of what it is.
+    One of the two places in the toolkit where a name is read out of the
+    tags rather than the tags out of a name, `track_stem` being the
+    other. Everywhere else the folder is the canonical form and every
+    value comes off it -- but a single has no folder of its own, sharing
+    one with every other single the artist released, so its own tags are
+    the only record of what it is.
 
     No index. A single is not a track of anything, so a position in a
     running order would be inventing one; the date sorts them instead,
@@ -1134,6 +1142,37 @@ def single_stem(date: str, title: str) -> str | None:
     if prefix is None or not cased:
         return None
     return f"{prefix} - {cased}"
+
+
+def track_stem(disc: str, track: str, title: str) -> str | None:
+    """Build the filename stem an album track should carry, from its own tags.
+
+    "01 - So What", and "2.01 - So What" on an album of several discs --
+    the disc in front in the form, and behind the separator, the disc
+    pass uses, so that pass finds it already there.
+
+    The title is taken as it stands and only made legal. Casing it is
+    the tag pass's job, and a filename cased a second time could
+    disagree with the tag it was built from.
+
+    Args:
+        disc: The Disc tag, empty on an album of one disc.
+        track: The Track tag.
+        title: The Title tag.
+
+    Returns:
+        The stem, or `None` when the track carries no readable number, no
+        title, or a disc that will not settle -- none of them a rule's to
+        guess, so the file is left alone and reported instead.
+    """
+    number: str | None = track_number(track)
+    cleaned: str = sanitize_filename(title)
+    if number is None or not cleaned:
+        return None
+    if not disc:
+        return f"{number} - {cleaned}"
+    settled: str | None = disc_number(disc)
+    return None if settled is None else f"{settled}{DISC_SEPARATOR}{number} - {cleaned}"
 
 
 # ==================================================================================== #
