@@ -269,7 +269,7 @@ def _examine(album: Path) -> AlbumName:
 
     claims_missing, rest = names.split_missing_marker(rest)
     is_ep, rest = names.split_ep_marker(rest)
-    title: str = names.title_case(names.drop_unpaired_wrappers(names.strip_quality_tag(rest)))
+    title: str = names.title_case(names.peel_title(rest))
     tier: AudioTier = detect_tier(album)
 
     marker, tag, missing, conflict, newly_missing = _resolve(tier, claimed=claims_missing)

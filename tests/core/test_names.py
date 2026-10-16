@@ -901,14 +901,17 @@ def test_clean_name(name: str, expected: str) -> None:
         ("12. (1980) - ⚠ - Decoy", "Decoy"),
         # The yearless exception.
         ("00. Singles [FLAC]", "Singles"),
-        # A bracket that is part of the title survives the quality cut.
-        ("03. (1963) - Live at Birdland [Live] [FLAC]", "Live at Birdland [Live]"),
+        # A bracket that is part of the title survives the quality cut,
+        # written in parentheses: square brackets are the format's.
+        ("03. (1963) - Live at Birdland [Live] [FLAC]", "Live at Birdland (Live)"),
+        ("43. (1970) - Bitches Brew [40th Anniversary] [FLAC]", "Bitches Brew (40th Anniversary)"),
+        ("19. (1957) - 'Round About Midnight (Re.) [FLAC]", "'Round About Midnight (Re.)"),
         # The EP marker is the one thing peeled only to be put back: it
         # says what the release is, which is as true in another library
         # as in this one.
         ("03. (2013) - Summer Knights (EP) [FLAC]", "Summer Knights (EP)"),
         # Sharing a bracket with a tag worth keeping, only the marker moves.
-        ("02. (2011) - Old Soul [EP, Remastered] [FLAC]", "Old Soul [Remastered] (EP)"),
+        ("02. (2011) - Old Soul [EP, Remastered] [FLAC]", "Old Soul (Remastered) (EP)"),
         # Nothing to peel.
         ("Kind of Blue", "Kind of Blue"),
         ("", ""),

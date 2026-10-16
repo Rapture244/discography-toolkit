@@ -1222,12 +1222,14 @@ def _bare_title(tag: str) -> str:
     """
     _, rest = names.split_front_mark(tag)
     if not names.conforms_body(rest):
-        return names.strip_quality_tag(tag)
+        # Swapped here too, or a copy still tagged "Live-Evil [Live]"
+        # stops matching a discography since settled to "(Live)".
+        return names.parenthesize(names.strip_quality_tag(tag))
 
     _, rest = names.split_year(rest)
     _, rest = names.split_missing_marker(rest)
     is_ep, rest = names.split_ep_marker(rest)
-    title: str = names.drop_unpaired_wrappers(names.strip_quality_tag(rest))
+    title: str = names.peel_title(rest)
     return f"{title}{names.EP_TAG}" if is_ep else title
 
 

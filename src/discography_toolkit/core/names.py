@@ -168,6 +168,17 @@ _EP_MARKER_RE: Final[re.Pattern[str]] = re.compile(rf"\b{EP_MARKER}\b")
 # space is part of it: it always follows a title.
 EP_TAG: Final[str] = f" ({EP_MARKER})"
 
+# Square brackets are the format's: "[FLAC]", "[OPUS]". Anything else a
+# title carries in them -- "[Live]", "[Deluxe]", "[40th Anniversary]" --
+# says what the release is, and is written in parentheses for the same
+# reason the EP marker is. A swap rather than a word list, so a
+# descriptor nobody thought to list is settled like the rest.
+#
+# ponytail: an album whose real title holds square brackets gets
+# parentheses too. None is known on the shelf; the upgrade is a list of
+# the descriptors to swap, leaving every other bracket as typed.
+_TO_PARENTHESES: Final[dict[int, int]] = str.maketrans("[]", "()")
+
 # A lower- or mixed-case "ep" standing as its own word, which is not
 # taken as a marker but is worth pointing out: it is usually one typed
 # in the wrong case, and only a person can say which. The lookahead
@@ -746,6 +757,40 @@ def strip_quality_tag(name: str) -> str:
     return clean_name(name[: trailing.start()] + name[trailing.end() :])
 
 
+def parenthesize(text: str) -> str:
+    """Write every square bracket in a title as a parenthesis.
+
+    Meant for a title the quality word has already been cut from, so the
+    one bracket the convention keeps square is not there to be swapped.
+
+    Args:
+        text: A title, past the quality cut.
+
+    Returns:
+        The text with "[" and "]" written as "(" and ")".
+    """
+    return text.translate(_TO_PARENTHESES)
+
+
+def peel_title(rest: str) -> str:
+    """Finish reading a title once everything in front of it is off.
+
+    The quality word goes, then any wrapper the peel orphaned, and what
+    is left in square brackets is written in parentheses. The one
+    sequence `naming`, `album_title` and the playlist's matching all end
+    on, so a folder, its Album tag and a converted copy cannot disagree
+    about what an album is called.
+
+    Args:
+        rest: A name past its mark, index, year, availability marker and
+            EP marker.
+
+    Returns:
+        The title, not yet cased.
+    """
+    return parenthesize(drop_unpaired_wrappers(strip_quality_tag(rest)))
+
+
 def clean_name(name: str) -> str:
     """Tidy the spacing and edge punctuation left when a token is cut out.
 
@@ -852,7 +897,7 @@ def album_title(name: str) -> str:
     _, rest = split_year(rest)
     _, rest = split_missing_marker(rest)
     is_ep, rest = split_ep_marker(rest)
-    title: str = drop_unpaired_wrappers(strip_quality_tag(rest))
+    title: str = peel_title(rest)
     return f"{title}{EP_TAG}" if is_ep else title
 
 

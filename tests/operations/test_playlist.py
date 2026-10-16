@@ -572,6 +572,29 @@ def test_an_ep_matches_the_album_it_was_converted_from(
     assert result.matches[0].target == home / "03. (2013) - Summer Knights (EP) [FLAC]"
 
 
+def test_a_copy_tagged_before_the_brackets_were_settled_still_matches(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """A converted copy keeps the "[Live]" it was tagged with until the next sync.
+
+    The discography has since written it "(Live)", so the two keys only
+    meet if the converted side settles its brackets the same way.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    disco: Path = tmp_path / "disco" / "45. (1971) - Live-Evil (Live) [FLAC]"
+    disco.mkdir(parents=True)
+    home: Path = tmp_path / "home"
+    folder: Path = album("loose/Miles Davis - Live-Evil", tag="Live-Evil [Live]")
+
+    result = plan([(folder, home)], [disco])
+
+    assert result.unmatched == ()
+    assert len(result.matches) == 1
+
+
 def test_an_ep_does_not_match_the_album_that_shares_its_name(
     album: Callable[..., Path], tmp_path: Path
 ) -> None:

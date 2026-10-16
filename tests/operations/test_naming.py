@@ -70,6 +70,19 @@ def test_a_name_is_title_cased_and_tagged(make_album: Callable[..., Path]) -> No
     assert named(album).new_name == "01. (1959) - Kind of Blue [FLAC]"
 
 
+def test_a_descriptor_in_square_brackets_takes_parentheses(
+    make_album: Callable[..., Path],
+) -> None:
+    """Only the format keeps square brackets; "[Live]" says what the album is.
+
+    Args:
+        make_album: Factory building an album folder.
+    """
+    album: Path = make_album("61. (1987) - Live in New York [Live] [FLAC]")
+
+    assert named(album).new_name == "61. (1987) - Live in New York (Live) [FLAC]"
+
+
 def test_the_pin_mark_moves_to_the_front(make_album: Callable[..., Path]) -> None:
     """A "©" typed anywhere is relocated to the very front.
 
@@ -271,14 +284,14 @@ def test_an_ep_name_is_already_settled(make_album: Callable[..., Path]) -> None:
 def test_a_shared_bracket_keeps_what_is_not_the_marker(
     make_album: Callable[..., Path],
 ) -> None:
-    """Only the marker is cut; the rest of the bracket survives.
+    """Only the marker is cut; the rest of the bracket survives, in parentheses.
 
     Args:
         make_album: Factory building an album folder.
     """
     album: Path = make_album("01. (1994) - Zomba [EP, Remastered]")
 
-    assert named(album).new_name == "01. (1994) - Zomba [Remastered] (EP) [FLAC]"
+    assert named(album).new_name == "01. (1994) - Zomba (Remastered) (EP) [FLAC]"
 
 
 def test_a_missing_ep_keeps_both_markers(make_album: Callable[..., Path]) -> None:
