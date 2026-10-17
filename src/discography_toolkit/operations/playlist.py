@@ -1101,12 +1101,18 @@ def _on_disk(target: Path) -> bytes | None:
 def _keyed(tracks: Sequence[Path]) -> tuple[dict[tuple[str, str], Path], list[Path]]:
     """Key an album's tracks by disc and track number, settled.
 
-    The disc counts toward the key only where the album has more than
-    one, which is the same rule the discography settles by: one disc
-    says nothing, so it is cleared there. A converted copy taken before
-    that clearing still carries its "01", and keying on it literally
-    would pair nothing -- the discography saying no disc and the playlist
-    saying disc one, for the same track.
+    The disc counts toward the key only where the track numbers need it
+    -- where one repeats, as on a set numbered 01-04 on each disc. Where
+    every number is already unique the disc adds nothing, and requiring
+    it would pair nothing whenever the two sides disagree about it: a
+    discography tagging "Big Fun" discs 1 and 2 against a copy carrying
+    no disc at all, both numbered 01-08 straight through. Pairing is what
+    carries the Disc tag across, so a copy refused here could never be
+    repaired by a later run.
+
+    Each side decides alone. A set numbered per disc against a copy
+    numbered straight through still pairs nothing, which is right: which
+    "01" a "05" was is not a rule's to guess.
 
     Args:
         tracks: One album's audio files.
@@ -1126,7 +1132,8 @@ def _keyed(tracks: Sequence[Path]) -> tuple[dict[tuple[str, str], Path], list[Pa
             )
         )
 
-    split: bool = len({disc for _, disc, _ in read if disc}) > 1
+    numbers: list[str] = [number for _, _, number in read if number is not None]
+    split: bool = len(numbers) != len(set(numbers))
 
     keyed: dict[tuple[str, str], Path] = {}
     clashing: set[tuple[str, str]] = set()

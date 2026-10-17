@@ -951,6 +951,50 @@ def test_an_ordinary_album_takes_its_twins_names(album: Callable[..., Path]) -> 
     assert sorted(path.name for path in played.glob("*.flac")) == [f"{stem}.flac" for stem in stems]
 
 
+def test_a_copy_without_its_disc_tags_still_pairs(album: Callable[..., Path]) -> None:
+    """Numbered straight through, the disc is not needed to tell tracks apart.
+
+    The "Big Fun" case: the discography tags discs 1 and 2, the copy
+    carries no disc at all, and both number 01-04 across the set. Keyed
+    on the disc, nothing paired -- and since pairing is what carries the
+    Disc tag across, nothing ever would.
+
+    Args:
+        album: Factory building an album folder.
+    """
+    disco: Path = album("disco/47. (1974) - Big Fun (Re.) [FLAC]", tracks=4)
+    played: Path = album("home/47. (1974) - Big Fun (Re.) [OPUS]", tracks=4)
+    stems: list[str] = ["1.01 - A", "1.02 - B", "2.03 - C", "2.04 - D"]
+    for index, (track, stem) in enumerate(zip(sorted(disco.glob("*.flac")), stems, strict=True)):
+        metadata.write(track, {Tag.DISC: stem[0], Tag.TRACK: f"{index + 1:02d}"})
+        _ = track.rename(track.with_name(f"{stem}.flac"))
+    for index, track in enumerate(sorted(played.glob("*.flac"))):
+        metadata.write(track, {Tag.TRACK: f"{index + 1:02d}"})
+
+    report = apply_names(plan_names(Match(album=played, target=played, source=disco)))
+
+    assert report.renamed == 4
+    assert sorted(path.name for path in played.glob("*.flac")) == [f"{stem}.flac" for stem in stems]
+
+
+def test_numbers_repeating_across_discs_still_need_the_disc(album: Callable[..., Path]) -> None:
+    """Two "01"s with no disc to tell them apart are refused, not guessed.
+
+    Args:
+        album: Factory building an album folder.
+    """
+    disco: Path = album("disco/01. (1970) - Bitches Brew [FLAC]", tracks=4)
+    played: Path = album("home/01. (1970) - Bitches Brew [OPUS]", tracks=4)
+    for index, track in enumerate(sorted(disco.glob("*.flac"))):
+        metadata.write(track, {Tag.DISC: str(index // 2 + 1), Tag.TRACK: f"{index % 2 + 1:02d}"})
+    for index, track in enumerate(sorted(played.glob("*.flac"))):
+        metadata.write(track, {Tag.TRACK: f"{index % 2 + 1:02d}"})
+
+    name_plan = plan_names(Match(album=played, target=played, source=disco))
+
+    assert name_plan.renames == ()
+
+
 def test_a_second_run_renames_nothing(album: Callable[..., Path]) -> None:
     """Already named after its twins, the folder is left exactly as it is.
 
