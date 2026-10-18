@@ -152,7 +152,9 @@ class PlaylistPlan:
     album since removed from the discography. One with no readable tag
     cannot be matched at all. The two contests are the discography and
     the playlist disagreeing about how many albums there are, in one
-    direction or the other, and neither is the tool's to settle.
+    direction or the other -- settled by the year where it can be, since
+    jazz is full of two records sharing a title years apart, and refused
+    where it cannot.
 
     Several folders claiming one singles collection is the exception,
     and no contest at all -- see `SinglesMerge`.
@@ -161,8 +163,10 @@ class PlaylistPlan:
         matches: One entry per converted album that was placed.
         unmatched: Folders whose album is in no discography album.
         untagged: Folders carrying no readable Album tag to match on.
-        contested: Groups of folders all claiming one discography album.
-        ambiguous: Folders whose album names several discography albums.
+        contested: Each discography album claimed by several folders the
+            year did not tell apart, with the folders.
+        ambiguous: Each folder whose title several discography albums
+            share and whose year did not pick one, with the albums.
         merges: Singles collections a converter split by year, gathered
             back into one folder before anything moves.
     """
@@ -170,8 +174,8 @@ class PlaylistPlan:
     matches: tuple[Match, ...] = ()
     unmatched: tuple[Path, ...] = ()
     untagged: tuple[Path, ...] = ()
-    contested: tuple[tuple[Path, ...], ...] = ()
-    ambiguous: tuple[Path, ...] = ()
+    contested: tuple[tuple[Path, tuple[Path, ...]], ...] = ()
+    ambiguous: tuple[tuple[Path, tuple[Path, ...]], ...] = ()
     merges: tuple[SinglesMerge, ...] = ()
 
     @property
@@ -399,9 +403,8 @@ def loose_albums(root: Path, homes: Iterable[Path]) -> tuple[list[Path], list[Pa
 def by_title(albums: Iterable[Path]) -> dict[str, list[Path]]:
     """Group discography albums by the title a playlist folder is matched on.
 
-    The one place the matching key is made, so the warning shown before a
-    run and the match made during it cannot disagree about which albums
-    share a title.
+    The title is the first half of the matching key; the year settles
+    what it leaves open.
 
     Args:
         albums: Discography album folders.
@@ -423,11 +426,19 @@ def plan(
 ) -> PlaylistPlan:
     """Match every converted album to its discography album, without moving.
 
-    Several folders claiming one album is a contest, and refused --
-    unless the album is a singles collection, which is the one case a
-    converter cannot help: the collection carries no year, so a converter
-    naming folders from tags splits it into one per year. Those are
-    gathered back together rather than refused.
+    Matched on the title, and on the year where the title leaves it open:
+    two discography albums of one title, or two folders claiming one
+    album. Two records of one name years apart are two records, as
+    `organize` already holds them to be. The year is the folder's Date
+    tag against the discography folder's own, to the year alone, since
+    a month is not always on both sides. Where every folder involved
+    carries one and exactly one lines up, that one is the match and the
+    rest are other albums; where not, the contest is refused rather than
+    guessed.
+
+    A singles collection is the exception: it carries no year, so a
+    converter naming folders from tags splits it into one per year.
+    Those are gathered back together rather than refused.
 
     Args:
         folders: `(folder, destination)` pairs -- the album as it stands,
@@ -444,10 +455,10 @@ def plan(
     """
     disco: dict[str, list[Path]] = by_title(disco_albums)
 
-    claims: defaultdict[str, list[tuple[Path, Path]]] = defaultdict(list)
+    claims: defaultdict[Path, list[tuple[Path, Path]]] = defaultdict(list)
     untagged: list[Path] = []
     unmatched: list[Path] = []
-    ambiguous: list[Path] = []
+    ambiguous: list[tuple[Path, tuple[Path, ...]]] = []
 
     for candidate, destination in folders:
         title: str | None = identity(candidate)
@@ -455,21 +466,24 @@ def plan(
             untagged.append(candidate)
         elif title not in disco:
             unmatched.append(candidate)
-        elif len(disco[title]) > 1:
-            ambiguous.append(candidate)
+        elif (chosen := _by_year(disco[title], candidate)) is None:
+            ambiguous.append((candidate, tuple(disco[title])))
         else:
-            claims[title].append((candidate, destination))
+            claims[chosen].append((candidate, destination))
         if on_progress is not None:
             on_progress(candidate)
 
     matches: list[Match] = []
     merges: list[SinglesMerge] = []
-    contested: list[tuple[Path, ...]] = []
-    for title, claimants in claims.items():
-        source: Path = disco[title][0]
+    contested: list[tuple[Path, tuple[Path, ...]]] = []
+    for source, claimants in claims.items():
         if len(claimants) > 1 and not names.is_singles(source.name):
-            contested.append(tuple(folder for folder, _ in claimants))
-            continue
+            dated: list[tuple[Path, Path]] = _same_year(source, claimants)
+            if len(dated) != 1:
+                contested.append((source, tuple(folder for folder, _ in claimants)))
+                continue
+            unmatched.extend(pair[0] for pair in claimants if pair not in dated)
+            claimants = dated
 
         # By name, so a re-run gathers into the same folder as the first.
         ordered: list[tuple[Path, Path]] = sorted(claimants, key=lambda pair: pair[0].name)
@@ -821,8 +835,24 @@ def _paired(match: Match) -> tuple[dict[Path, Path], tuple[Path, ...]]:
         Each converted track mapped to its discography twin, and the
         tracks that paired with nothing or with more than one.
     """
-    source, _source_loose = _keyed(album_tracks(match.source))
-    target, target_loose = _keyed(album_tracks(match.target))
+    return _pair(album_tracks(match.source), album_tracks(match.target))
+
+
+def _pair(
+    source_tracks: Sequence[Path], target_tracks: Sequence[Path]
+) -> tuple[dict[Path, Path], tuple[Path, ...]]:
+    """Pair converted tracks with discography tracks by disc and number.
+
+    Args:
+        source_tracks: The discography album's tracks.
+        target_tracks: The converted album's tracks.
+
+    Returns:
+        Each converted track mapped to its discography twin, and the
+        tracks that paired with nothing or with more than one.
+    """
+    source, _source_loose = _keyed(source_tracks)
+    target, target_loose = _keyed(target_tracks)
 
     pairs: dict[Path, Path] = {}
     unpaired: list[Path] = list(target_loose)
@@ -835,6 +865,27 @@ def _paired(match: Match) -> tuple[dict[Path, Path], tuple[Path, ...]]:
         pairs[track] = twin
 
     return pairs, tuple(sorted(unpaired))
+
+
+def unpaired(match: Match, joining: Sequence[Path] = ()) -> tuple[Path, ...]:
+    """Find a matched album's tracks no discography track answers for.
+
+    The pairing the tag pass makes after the fold, made against the
+    folder as it stands -- a track's key is its disc and number, not
+    where it sits, so moving the folder changes nothing it depends on.
+    Asked before the run, so a half-synced album is a reason not to
+    start rather than something found once everything else has moved.
+
+    Args:
+        match: A converted album and the discography album it came from.
+        joining: Tracks a singles merge will gather into the folder,
+            which are its own by the time the tag pass pairs it.
+
+    Returns:
+        The tracks that pair with nothing or with more than one.
+    """
+    _pairs, loose = _pair(album_tracks(match.source), [*album_tracks(match.album), *joining])
+    return loose
 
 
 def identity(album: Path) -> str | None:
@@ -1135,21 +1186,24 @@ def _keyed(tracks: Sequence[Path]) -> tuple[dict[tuple[str, str], Path], list[Pa
     numbers: list[str] = [number for _, _, number in read if number is not None]
     split: bool = len(numbers) != len(set(numbers))
 
-    keyed: dict[tuple[str, str], Path] = {}
-    clashing: set[tuple[str, str]] = set()
+    grouped: defaultdict[tuple[str, str], list[Path]] = defaultdict(list)
     loose: list[Path] = []
 
     for track, disc, number in read:
         if number is None:
             loose.append(track)
             continue
+        grouped[(disc if split else "", number)].append(track)
 
-        key: tuple[str, str] = (disc if split else "", number)
-        if key in keyed:
-            clashing.add(key)
-        keyed[key] = track
-
-    loose.extend(keyed.pop(key) for key in clashing)
+    # Every track sharing a key is loose, not all but the last: keeping
+    # only the last dropped the others from both answers, so an album of
+    # two "01"s reported one track unpaired and said nothing of the other.
+    keyed: dict[tuple[str, str], Path] = {}
+    for key, found in grouped.items():
+        if len(found) == 1:
+            keyed[key] = found[0]
+        else:
+            loose.extend(found)
 
     return keyed, loose
 
@@ -1189,6 +1243,81 @@ def _tag_of(track: Path, tag: Tag) -> str:
         return metadata.read(track, [tag])[tag]
     except Exception:  # noqa: BLE001 - any file can fail in ways not worth enumerating
         return ""
+
+
+def _by_year(albums: Sequence[Path], candidate: Path) -> Path | None:
+    """Pick which of a title's discography albums a folder holds.
+
+    Args:
+        albums: Every discography album carrying the folder's title.
+        candidate: The converted folder.
+
+    Returns:
+        The album, or `None` when several share the title and the
+        folder's year does not single one out -- no Date tag, or a year
+        two of them share.
+    """
+    if len(albums) == 1:
+        return albums[0]
+    year: str | None = _year_of(candidate)
+    hits: list[Path] = [album for album in albums if year is not None and _year(album.name) == year]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _same_year(source: Path, claimants: Sequence[tuple[Path, Path]]) -> list[tuple[Path, Path]]:
+    """Keep the claimants whose year is the discography album's.
+
+    Only asked of claimants that all carry a year. One without cannot be
+    ruled out, so its presence leaves the contest as it was -- an empty
+    answer, which the caller refuses.
+
+    Args:
+        source: The discography album several folders claim.
+        claimants: `(folder, destination)` for each of them.
+
+    Returns:
+        The claimants dated to the album's year, or none when any of
+        them carries no year to judge by.
+    """
+    dated: list[tuple[str | None, tuple[Path, Path]]] = [
+        (_year_of(folder), (folder, destination)) for folder, destination in claimants
+    ]
+    if any(year is None for year, _ in dated):
+        return []
+    wanted: str | None = _year(source.name)
+    return [pair for year, pair in dated if year == wanted]
+
+
+def _year_of(album: Path) -> str | None:
+    """Read the year a converted folder's tracks are dated to.
+
+    The first readable Date tag settles it, as the first Album tag
+    settles the title.
+
+    Args:
+        album: The converted folder to read.
+
+    Returns:
+        The four-character year, or `None` when no track carries one.
+    """
+    for track in album_tracks(album):
+        value: str = _tag_of(track, Tag.DATE)
+        if value:
+            return _year(value)
+    return None
+
+
+def _year(text: str) -> str | None:
+    """Read the year alone out of a folder name or a Date tag.
+
+    Args:
+        text: "(1957-03) - Coltrane [FLAC]", "1957-03-12", "1957".
+
+    Returns:
+        The four-character year, or `None` when there is none.
+    """
+    token: str | None = names.extract_year(text)
+    return None if token is None else token[:4]
 
 
 def _bare_title(tag: str) -> str:

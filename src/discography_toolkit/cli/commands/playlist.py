@@ -124,9 +124,6 @@ class Synced:
             the converter had split by year.
         renamed: How many files took their discography twin's name.
         covered: How many loose covers were written.
-        ambiguous: Playlist folders skipped because several discography
-            albums share their title. Kept out of `notices`, which print
-            yellow: this one is a fault to fix, not a note.
         notices: What the run saw but would not act on.
         failures: `(path, reason)` for each operation that failed.
     """
@@ -138,7 +135,6 @@ class Synced:
     gathered: int = 0
     renamed: int = 0
     covered: int = 0
-    ambiguous: tuple[Path, ...] = ()
     notices: tuple[Notice, ...] = ()
     failures: tuple[tuple[Path, str], ...] = field(default=())
 
@@ -228,27 +224,47 @@ def playlist(
     # One column for the whole run: the roster below, and the progress
     # bar labels after it, so every bar starts where the names ended.
     width: int = max(cell_len(artist.name) for artist in artists)
-    _echo_found(artists, skipped, unclaimed, target, width)
+    _echo_found(artists, skipped, target, width)
 
     workable: list[Artist] = [artist for artist in artists if artist.candidates]
     wanted: int = sum(len(artist.candidates) for artist in workable)
+
+    planned: list[tuple[Artist, folding.PlaylistPlan]] = []
+    spoils: list[tuple[tuple[Path, int, int], ...]] = []
+    if wanted:
+        typer.echo()
+        with make_progress(noun="albums") as progress:
+            matching = make_bar(progress, "Playlist: matching", wanted)
+            planned = [
+                (artist, folding.plan(artist.candidates, artist.albums, on_progress=matching))
+                for artist in workable
+            ]
+            pairing = make_bar(
+                progress, "Playlist: pairing", sum(len(plan.matches) for _, plan in planned)
+            )
+            spoils = [_unpaired(fold_plan, pairing) for _, fold_plan in planned]
+
+    # Everything that would leave the playlist half-synced, found before
+    # anything moves and refused as a whole: a run that stops part-way
+    # through hands back a playlist that is neither the old one nor the
+    # new one, and the problem only shows once it has moved everything
+    # else.
+    blocking: list[tuple[Artist, list[tuple[int, str, tuple[str, ...]]]]] = [
+        (artist, found)
+        for (artist, fold_plan), spoiled in zip(planned, spoils, strict=True)
+        if (found := _problems(artist, fold_plan, spoiled))
+    ]
+    if blocking or unclaimed:
+        _echo_problems(blocking, unclaimed)
+        raise typer.Exit(code=1)
+
     if not wanted:
         typer.secho(f"\nNothing of these artists found in {target}", fg=typer.colors.YELLOW)
         raise typer.Exit(code=0)
 
-    typer.echo()
-    with make_progress(noun="albums") as progress:
-        matching = make_bar(
-            progress, "Playlist: matching", sum(len(a.candidates) for a in workable)
-        )
-        planned: list[tuple[Artist, folding.PlaylistPlan]] = [
-            (artist, folding.plan(artist.candidates, artist.albums, on_progress=matching))
-            for artist in workable
-        ]
-
     moves: int = sum(len(plan.pending) for _, plan in planned)
+    _echo_unmatched(planned)
     _echo_moves(planned)
-    _echo_clashes(workable)
 
     typer.echo()
     typer.secho(f"{moves} album folder(s) will be moved or renamed.", fg=typer.colors.YELLOW)
@@ -469,7 +485,6 @@ def _sync(
         gathered=report.gathered,
         renamed=renamed,
         covered=covered,
-        ambiguous=fold_plan.ambiguous,
         notices=(*_fold_notices(fold_plan), *tag_notices, *name_notices, *art_notices),
         failures=(
             *report.failures,
@@ -642,52 +657,137 @@ def _write_covers(
 def _fold_notices(fold_plan: folding.PlaylistPlan) -> tuple[Notice, ...]:
     """Phrase what the fold saw but would not act on.
 
+    Only what can still reach here. Everything that would leave an album
+    half-synced stops the run before it starts, and a folder matching
+    nothing is named then too.
+
     Args:
         fold_plan: The plan the fold worked from.
 
     Returns:
-        One notice per kind there was, empty when there was none.
+        One notice when singles could not be gathered, empty otherwise.
     """
-    found: tuple[tuple[Sequence[Path], str], ...] = (
-        (fold_plan.unmatched, "folder(s) match no album in the discography"),
-        (fold_plan.untagged, "folder(s) carry no Album tag to match on"),
-    )
-    notices: list[Notice] = [
+    if not fold_plan.blocked:
+        return ()
+    return (
         Notice(
-            summary=f"{len(folders)} {phrase}",
-            details=tuple(f"{album.name!r}" for album in folders),
-        )
-        for folders, phrase in found
-        if folders
-    ]
+            summary=f"{len(fold_plan.blocked)} single(s) could not be gathered",
+            details=tuple(
+                f"{track.parent.name!r}/{track.name!r} -- that name is already taken"
+                for track in fold_plan.blocked
+            ),
+        ),
+    )
 
+
+def _unpaired(
+    fold_plan: folding.PlaylistPlan, advance: Callable[[Path], None]
+) -> tuple[tuple[Path, int, int], ...]:
+    """Find, before anything moves, the albums holding tracks that pair with nothing.
+
+    A singles collection is paired with the tracks its merge will gather
+    in, since those are its own by the time the tag pass reads it.
+
+    Args:
+        fold_plan: What matching worked out for one artist.
+        advance: The pairing bar's callback, called once per album.
+
+    Returns:
+        Each album, how many of its tracks pair with nothing, and how
+        many it will hold.
+    """
+    joining: dict[Path, list[Path]] = {
+        merge.into: [track for track, _ in merge.moves] for merge in fold_plan.merges
+    }
+    spoiled: list[tuple[Path, int, int]] = []
+    for match in fold_plan.matches:
+        extra: list[Path] = joining.get(match.album, [])
+        loose: tuple[Path, ...] = folding.unpaired(match, extra)
+        if loose:
+            spoiled.append((match.album, len(loose), len(album_tracks(match.album)) + len(extra)))
+        advance(match.album)
+    return tuple(spoiled)
+
+
+def _problems(
+    artist: Artist,
+    fold_plan: folding.PlaylistPlan,
+    spoiled: Sequence[tuple[Path, int, int]],
+) -> list[tuple[int, str, tuple[str, ...]]]:
+    """Phrase what stops one artist's sync, before anything moves.
+
+    Discography albums are shown relative to the artist folder, where a
+    "FLAC/" or a "00." container says where to go and look.
+
+    Args:
+        artist: The artist, for where their discography albums sit.
+        fold_plan: What matching worked out for them.
+        spoiled: Their albums holding tracks that pair with nothing.
+
+    Returns:
+        `(count, phrase, details)` for each kind of problem found, empty
+        when the artist can be synced.
+    """
+
+    def where(album: Path) -> str:
+        return f"'{album.relative_to(artist.folder).as_posix()}'"
+
+    found: list[tuple[int, str, tuple[str, ...]]] = []
     if fold_plan.contested:
-        notices.append(
-            Notice(
-                summary=f"{len(fold_plan.contested)} album(s) claimed by more than one folder",
-                details=tuple(
-                    ", ".join(f"{album.name!r}" for album in group) for group in fold_plan.contested
+        found.append(
+            (
+                len(fold_plan.contested),
+                "discography album(s) claimed by more than one playlist folder, the year not settling it",
+                tuple(
+                    line
+                    for source, folders in fold_plan.contested
+                    for line in (
+                        f"{where(source)} is claimed by",
+                        *(f"    {folder.name!r}" for folder in folders),
+                    )
                 ),
             )
         )
-
-    if fold_plan.blocked:
-        notices.append(
-            Notice(
-                summary=f"{len(fold_plan.blocked)} single(s) could not be gathered",
-                details=tuple(
-                    f"{track.parent.name!r}/{track.name!r} -- that name is already taken"
-                    for track in fold_plan.blocked
+    if fold_plan.ambiguous:
+        found.append(
+            (
+                len(fold_plan.ambiguous),
+                "playlist folder(s) that could be several discography albums, the year not settling it",
+                tuple(
+                    line
+                    for folder, albums in fold_plan.ambiguous
+                    for line in (
+                        f"{folder.name!r} could be any of",
+                        *(f"    {where(album)}" for album in albums),
+                    )
                 ),
             )
         )
-    return tuple(notices)
+    if fold_plan.untagged:
+        found.append(
+            (
+                len(fold_plan.untagged),
+                "playlist folder(s) carry no Album tag to match on",
+                tuple(f"{folder.name!r}" for folder in fold_plan.untagged),
+            )
+        )
+    if spoiled:
+        found.append(
+            (
+                len(spoiled),
+                "album(s) with tracks that match no track in the discography",
+                tuple(
+                    f"{album.name!r} -- {count} of {held} track(s)"
+                    for album, count, held in spoiled
+                ),
+            )
+        )
+    return found
 
 
 def _echo_found(
     artists: Sequence[Artist],
     skipped: Sequence[Path],
-    unclaimed: Sequence[tuple[Path, str]],
     target: Path,
     width: int,
 ) -> None:
@@ -711,10 +811,6 @@ def _echo_found(
         skipped: Folders in the playlist the run has nothing to say
             about -- an artist the discography does not know, or
             something that is neither an album nor an artist.
-        unclaimed: `(folder, reason)` for each loose album that could not
-            be given to an artist. Named here rather than left to the
-            fold, which never sees them: an album that reaches neither is
-            an album the run simply stopped mentioning.
         target: The playlist path. A skipped folder is shown relative to
             it, since one can sit at any depth and its name alone does
             not say where to look -- while the full path would repeat the
@@ -760,14 +856,6 @@ def _echo_found(
         for folder in skipped:
             # Quoted by hand: repr would double every Windows backslash.
             typer.secho(f"      '{folder.relative_to(target)}'", fg=typer.colors.BRIGHT_BLACK)
-
-    if unclaimed:
-        typer.secho(
-            f"\n  {len(unclaimed)} loose album(s) could not be given to an artist:",
-            fg=typer.colors.YELLOW,
-        )
-        for folder, reason in unclaimed:
-            typer.secho(f"      {folder.name!r} -- {reason}", fg=typer.colors.BRIGHT_BLACK)
 
 
 def _echo_moves(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
@@ -815,49 +903,68 @@ def _echo_moves(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
             typer.secho(f"        \u2192 {landing!r}", fg=typer.colors.GREEN)
 
 
-def _echo_clashes(artists: Sequence[Artist]) -> None:
-    """Name every title several of an artist's discography albums share.
+def _echo_problems(
+    blocking: Sequence[tuple[Artist, list[tuple[int, str, tuple[str, ...]]]]],
+    unclaimed: Sequence[tuple[Path, str]],
+) -> None:
+    """Print everything that stops the run, and say nothing was changed.
 
-    Shown before the confirmation, in red: a playlist folder is matched
-    on its title alone, so one carrying a shared title cannot be told
-    which album it is and is skipped. The fault and the fix -- retitling
-    one of them -- are both in the discography, so the albums are named
-    as the discography holds them.
-
-    Every shared title is listed, not only those a folder hits this run,
-    since the next conversion of either album lands on the same wall.
-    Only the artists being synced are checked: one with nothing in the
-    playlist has no folder for a clash to skip.
+    Red throughout: each of these leaves an album half-synced or not
+    synced at all, and the run refuses to start until they are fixed.
 
     Args:
-        artists: The artists this run is about to sync.
+        blocking: Each artist with problems, and the problems.
+        unclaimed: `(folder, reason)` for each loose album that could not
+            be given to an artist -- refused here, since an album that
+            reaches no artist is one the run would simply stop
+            mentioning.
     """
-    for artist in artists:
-        clashes: list[list[Path]] = [
-            albums for albums in folding.by_title(artist.albums).values() if len(albums) > 1
-        ]
-        if not clashes:
-            continue
-
-        problem: str = f"{len(clashes)} title(s) used by more than one album in the discography"
-        effect: str = "Playlist folders with such a title can't be matched to one album"
+    for artist, found in blocking:
+        total: int = sum(count for count, _, _ in found)
         typer.secho(
-            f"\n  {artist.name} -- discography problem: {problem}.",
+            f"\n  {artist.name} -- {total} problem(s) to fix before anything is synced",
             fg=typer.colors.RED,
             bold=True,
         )
-        typer.secho(f"  {effect}, so they will be skipped.", fg=typer.colors.RED)
-        for albums in clashes:
-            title: str = album_title(albums[0].name)
-            typer.secho(
-                f'      "{title}" is the title of {len(albums)} albums in the discography:',
-                fg=typer.colors.RED,
-            )
-            for album in albums:
-                # Quoted by hand and with forward slashes, as `_echo_moves`
-                # shows a folder change: repr would double a backslash.
-                where: str = album.relative_to(artist.folder).as_posix()
-                typer.secho(f"          '{where}'", fg=typer.colors.BRIGHT_BLACK)
+        for count, phrase, details in found:
+            typer.secho(f"      {count} {phrase}:", fg=typer.colors.RED)
+            for line in details:
+                typer.secho(f"          {line}", fg=typer.colors.BRIGHT_BLACK)
+
+    if unclaimed:
+        typer.secho(
+            f"\n  {len(unclaimed)} loose album(s) could not be given to an artist:",
+            fg=typer.colors.RED,
+            bold=True,
+        )
+        for folder, reason in unclaimed:
+            typer.secho(f"          {folder.name!r} -- {reason}", fg=typer.colors.BRIGHT_BLACK)
+
+    typer.secho(
+        "\nNothing was changed. Fix the above and run again.", fg=typer.colors.RED, bold=True
+    )
+
+
+def _echo_unmatched(planned: Sequence[tuple[Artist, folding.PlaylistPlan]]) -> None:
+    """Name the folders matching no discography album, which the run leaves alone.
+
+    Red, but not a reason to stop: such a folder may be an album you
+    took out of the discography on purpose, and refusing every sync
+    until it was deleted would make keeping it impossible.
+
+    Args:
+        planned: Each artist and what matching worked out for them.
+    """
+    for artist, fold_plan in planned:
+        if not fold_plan.unmatched:
+            continue
+        count: str = f"{len(fold_plan.unmatched)} playlist folder(s)"
+        typer.secho(
+            f"\n  {artist.name} -- {count} match no album in the discography, left as they are:",
+            fg=typer.colors.RED,
+        )
+        for folder in fold_plan.unmatched:
+            typer.secho(f"      {folder.name!r}", fg=typer.colors.BRIGHT_BLACK)
 
 
 def _echo_artist(result: Synced) -> None:
@@ -887,15 +994,6 @@ def _echo_artist(result: Synced) -> None:
         typer.secho(
             "      nothing here could be matched to the discography", fg=typer.colors.YELLOW
         )
-
-    if result.ambiguous:
-        why: str = "title matches several albums in the discography (listed before the run)"
-        typer.secho(
-            f"      {len(result.ambiguous)} playlist folder(s) skipped -- their {why}",
-            fg=typer.colors.RED,
-        )
-        for folder in result.ambiguous:
-            typer.secho(f"          {folder.name!r}", fg=typer.colors.BRIGHT_BLACK)
 
     if result.failures:
         typer.secho(f"      {len(result.failures)} operation(s) failed", fg=typer.colors.RED)

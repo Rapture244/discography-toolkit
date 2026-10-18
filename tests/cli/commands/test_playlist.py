@@ -154,7 +154,7 @@ def test_a_second_run_changes_nothing(album: Callable[..., Path], tmp_path: Path
         tmp_path: Pytest's per-test temporary directory.
     """
     disco: Path = tmp_path / "disco" / "Miles Davis - [1 \u2022 1F \u2022 0L \u2022 0M]"
-    (disco / "01. (1959) - Kind of Blue [FLAC]").mkdir(parents=True)
+    _ = album(str((disco / "01. (1959) - Kind of Blue [FLAC]").relative_to(tmp_path)))
 
     playlist: Path = tmp_path / "playlist"
     playlist.mkdir()
@@ -254,10 +254,10 @@ def test_a_container_only_the_playlist_has_is_kept(
     assert (playlist / "Madlib" / "00. Favorites" / "02. (2004) - Madvillainy [FLAC]").is_dir()
 
 
-def test_an_artist_whose_folders_all_fail_says_so(
+def test_two_folders_claiming_one_album_stop_the_run(
     album: Callable[..., Path], tmp_path: Path
 ) -> None:
-    """Nothing to do and nothing that could be done are opposite facts.
+    """Found before anything moves, so the run refuses to start.
 
     Args:
         album: Factory building an album folder.
@@ -277,8 +277,9 @@ def test_an_artist_whose_folders_all_fail_says_so(
         input="y\n",
     )
 
-    assert "nothing here could be matched" in result.output
-    assert "claimed by more than one folder" in result.output
+    assert result.exit_code == 1
+    assert "claimed by more than one playlist folder" in result.output
+    assert "Nothing was changed" in result.output
 
 
 def test_the_roster_is_shown_before_the_confirmation(
@@ -470,7 +471,7 @@ def test_the_confirmation_names_the_work_and_the_target(
         tmp_path: Pytest's per-test temporary directory.
     """
     disco: Path = tmp_path / "disco" / "Miles Davis - [1 \u2022 1F \u2022 0L \u2022 0M]"
-    (disco / "01. (1959) - Kind of Blue [FLAC]").mkdir(parents=True)
+    _ = album(str((disco / "01. (1959) - Kind of Blue [FLAC]").relative_to(tmp_path)))
 
     playlist: Path = tmp_path / "playlist"
     playlist.mkdir()
@@ -486,21 +487,20 @@ def test_the_confirmation_names_the_work_and_the_target(
     assert "discography problem" not in result.output
 
 
-def test_a_title_two_albums_share_is_warned_before_and_skipped(
+def test_a_title_the_year_cannot_settle_stops_the_run(
     album: Callable[..., Path], tmp_path: Path
 ) -> None:
-    """A shared title is named before the prompt, and its folder left alone.
+    """Two discography albums of one title, and a copy carrying no year.
 
-    Matching is by title, so a playlist folder whose title two discography
-    albums share cannot be told which one it is. The warning names both
-    albums as the discography holds them -- the fix is there -- and comes
-    before the confirmation, so it can be acted on before anything runs.
+    Nothing says which of the two it is, so the run refuses to start and
+    names both albums as the discography holds them -- the fix is a Date
+    tag on the copy, or a title on one of them.
 
     Args:
         album: Factory building an album folder.
         tmp_path: Pytest's per-test temporary directory.
     """
-    disco: Path = tmp_path / "disco" / "Brian Bennett - [2 • 2F • 0L • 0M]"
+    disco: Path = tmp_path / "disco" / "Brian Bennett - [2 \u2022 2F \u2022 0L \u2022 0M]"
     (disco / "12. (1979) - The World Around Us [FLAC]").mkdir(parents=True)
     (disco / "FLAC" / "27. (1998) - The World Around Us [FLAC]").mkdir(parents=True)
 
@@ -514,13 +514,11 @@ def test_a_title_two_albums_share_is_warned_before_and_skipped(
         input="y\n",
     )
 
-    warning: int = result.output.index("discography problem")
-    assert warning < result.output.index("Sync 1 album(s)")
+    assert result.exit_code == 1
     assert "'12. (1979) - The World Around Us [FLAC]'" in result.output
     assert "'FLAC/27. (1998) - The World Around Us [FLAC]'" in result.output
-    assert "1 playlist folder(s) skipped" in result.output
+    assert "Sync" not in result.output
     assert folder.is_dir()
-    assert album_of(folder / "01.flac") == "The World Around Us"
 
 
 def test_refusing_the_prompt_changes_nothing(album: Callable[..., Path], tmp_path: Path) -> None:
@@ -531,7 +529,7 @@ def test_refusing_the_prompt_changes_nothing(album: Callable[..., Path], tmp_pat
         tmp_path: Pytest's per-test temporary directory.
     """
     disco: Path = tmp_path / "disco" / "Miles Davis - [1 \u2022 1F \u2022 0L \u2022 0M]"
-    (disco / "01. (1959) - Kind of Blue [FLAC]").mkdir(parents=True)
+    _ = album(str((disco / "01. (1959) - Kind of Blue [FLAC]").relative_to(tmp_path)))
 
     playlist: Path = tmp_path / "playlist"
     playlist.mkdir()

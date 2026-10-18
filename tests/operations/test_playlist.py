@@ -28,6 +28,7 @@ from discography_toolkit.operations.playlist import (
     plan_covers,
     plan_names,
     settled_name,
+    unpaired,
 )
 
 import pytest
@@ -423,7 +424,78 @@ def test_folders_claiming_one_album_are_all_refused(
     result = plan([(first, home), (second, home)], [disco])
 
     assert result.matches == ()
-    assert result.contested == ((first, second),)
+    assert result.contested == ((disco, (first, second)),)
+
+
+def test_two_folders_of_one_title_are_told_apart_by_year(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """The Coltrane case: 1957 and 1962 are two records, not one contested.
+
+    The discography holds only the 1962 one, so that folder matches and
+    the 1957 one is an album the discography does not have.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    disco: Path = tmp_path / "disco" / "20. (1962-11) - Coltrane [FLAC]"
+    disco.mkdir(parents=True)
+    home: Path = tmp_path / "home"
+    older: Path = album("loose/John Coltrane - 1957 - Coltrane (FLAC)", tag="Coltrane")
+    newer: Path = album("loose/John Coltrane - 1962 - Coltrane", tag="Coltrane")
+    for folder, date in ((older, "1957"), (newer, "1962-11-01")):
+        for track in folder.glob("*.flac"):
+            metadata.write(track, {Tag.DATE: date})
+
+    result = plan([(older, home), (newer, home)], [disco])
+
+    assert result.contested == ()
+    assert [match.album for match in result.matches] == [newer]
+    assert result.unmatched == (older,)
+
+
+def test_a_title_two_albums_share_is_settled_by_year(
+    album: Callable[..., Path], tmp_path: Path
+) -> None:
+    """The Brian Bennett case: one copy, two discography albums years apart.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    first: Path = tmp_path / "disco" / "12. (1979) - The World Around Us [FLAC]"
+    second: Path = tmp_path / "disco" / "FLAC" / "27. (1998) - The World Around Us [FLAC]"
+    first.mkdir(parents=True)
+    second.mkdir(parents=True)
+    home: Path = tmp_path / "home"
+    folder: Path = album("loose/Brian Bennett - The World Around Us", tag="The World Around Us")
+    metadata.write(next(folder.glob("*.flac")), {Tag.DATE: "1998"})
+
+    result = plan([(folder, home)], [first, second])
+
+    assert result.ambiguous == ()
+    assert [match.source for match in result.matches] == [second]
+
+
+def test_folders_without_a_year_stay_contested(album: Callable[..., Path], tmp_path: Path) -> None:
+    """One claimant with no Date tag cannot be ruled out, so nothing is guessed.
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    disco: Path = tmp_path / "disco" / "20. (1962) - Coltrane [FLAC]"
+    disco.mkdir(parents=True)
+    home: Path = tmp_path / "home"
+    dated: Path = album("loose/one", tag="Coltrane")
+    undated: Path = album("loose/two", tag="Coltrane")
+    metadata.write(next(dated.glob("*.flac")), {Tag.DATE: "1962"})
+
+    result = plan([(dated, home), (undated, home)], [disco])
+
+    assert result.matches == ()
+    assert result.contested == ((disco, (dated, undated)),)
 
 
 def test_a_refused_folder_is_never_moved(album: Callable[..., Path], tmp_path: Path) -> None:
@@ -975,6 +1047,24 @@ def test_a_copy_without_its_disc_tags_still_pairs(album: Callable[..., Path]) ->
 
     assert report.renamed == 4
     assert sorted(path.name for path in played.glob("*.flac")) == [f"{stem}.flac" for stem in stems]
+
+
+def test_every_track_sharing_a_number_is_reported(album: Callable[..., Path]) -> None:
+    """Two tracks numbered "01" are both unpaired -- neither is silently dropped.
+
+    Args:
+        album: Factory building an album folder.
+    """
+    disco: Path = album("disco/45. (1966) - Ascension [FLAC]", tracks=2)
+    played: Path = album("home/John Coltrane - 1966 - Ascension", tracks=2)
+    for index, track in enumerate(sorted(disco.glob("*.flac"))):
+        metadata.write(track, {Tag.TRACK: f"{index + 1:02d}"})
+    for track in played.glob("*.flac"):
+        metadata.write(track, {Tag.TRACK: "01"})
+
+    loose = unpaired(Match(album=played, target=played, source=disco))
+
+    assert sorted(loose) == sorted(played.glob("*.flac"))
 
 
 def test_numbers_repeating_across_discs_still_need_the_disc(album: Callable[..., Path]) -> None:
