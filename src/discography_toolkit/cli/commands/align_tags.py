@@ -13,9 +13,7 @@ like, so it stays a separate, deliberate `rapt tags genre` with a value
 given by hand. The Title is not read off a folder either, but it is
 settled in place -- an all-lowercase title is given a capital at the
 start of every word, and any title holding a capital is left exactly as
-written, since someone chose that casing. A file carrying a MusicBrainz
-release-track id is left alone too: `rapt musicbrainz` owns its title,
-and recasing it here would undo that on every run.
+written, since someone chose that casing.
 
 Covers and tags are different work, so they run as two visible passes.
 The covers settle first, on disk and into the files. Then the text tags
@@ -60,7 +58,7 @@ from discography_toolkit.cli.scope import (
     require_tracks,
     resolve_path,
 )
-from discography_toolkit.core import derivation, metadata
+from discography_toolkit.core import derivation
 from discography_toolkit.core.layout import find_artist_folders, owning_folder
 from discography_toolkit.core.metadata import Tag
 from discography_toolkit.core.names import (
@@ -253,10 +251,10 @@ def _wants(
         elif track in disc_plan.settle:
             wanted[Tag.DISC] = disc_plan.settle[track]
 
-        # Only a title nobody cased, and only one MusicBrainz does not
-        # answer for: a capital anywhere means the casing was chosen.
+        # Only a title nobody cased: a capital anywhere means the casing
+        # was chosen.
         title: str = current.get(Tag.TITLE, "")
-        if is_all_lowercase(title) and not _named_by_musicbrainz(track):
+        if is_all_lowercase(title):
             wanted[Tag.TITLE] = mixed_case(title)
 
         return wanted
@@ -267,26 +265,6 @@ def _wants(
 # ==================================================================================== #
 #                                       PASSES                                         #
 # ==================================================================================== #
-def _named_by_musicbrainz(track: Path) -> bool:
-    """Report whether a track carries the id `rapt musicbrainz` writes its title by.
-
-    Asked only of a title about to be recased, so the extra open is paid
-    for the few files it concerns. A file that will not say is treated
-    as named: leaving a title alone is the answer that cannot be wrong.
-
-    Args:
-        track: The audio file to ask.
-
-    Returns:
-        `True` when it carries a MusicBrainz release-track id, or when it
-        cannot be read to find out.
-    """
-    try:
-        return bool(metadata.read_identifiers(track).track)
-    except Exception:  # noqa: BLE001 - any file can fail in ways not worth enumerating
-        return True
-
-
 def _run_covers(albums: Sequence[Path], artists: Sequence[Path]) -> covers.CoverReport:
     """Settle the covers, showing a bar for the scan and one for the work.
 

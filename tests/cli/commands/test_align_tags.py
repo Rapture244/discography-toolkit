@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from mutagen.flac import FLAC
 from typer.testing import CliRunner
 
 from discography_toolkit.cli.main import app
@@ -122,26 +121,6 @@ def test_a_title_with_a_capital_or_no_case_is_left_as_written(
     _ = runner.invoke(app, ["align-tags", "--path", str(track.parents[3])], input="y\n")
 
     assert tags_of(track)[Tag.TITLE] == title
-
-
-def test_a_title_musicbrainz_answers_for_is_left_alone(shelf: Callable[..., Path]) -> None:
-    """Two writers for one field is the bug; this pass gives way.
-
-    A title deliberately lower-cased by its artist stays that way in
-    MusicBrainz, and recasing it here would undo `rapt musicbrainz` on
-    every run.
-
-    Args:
-        shelf: Factory building a laid-out artist.
-    """
-    track: Path = shelf(title="so what")
-    audio = FLAC(track)
-    audio["musicbrainz_releasetrackid"] = "t1"
-    audio.save()
-
-    _ = runner.invoke(app, ["align-tags", "--path", str(track.parents[3])], input="y\n")
-
-    assert tags_of(track)[Tag.TITLE] == "so what"
 
 
 def test_a_track_with_no_title_is_left_untitled(shelf: Callable[..., Path]) -> None:
