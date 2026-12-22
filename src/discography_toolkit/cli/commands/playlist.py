@@ -73,7 +73,7 @@ from discography_toolkit.core.layout import (
     find_artist_folders,
 )
 from discography_toolkit.core.metadata import Tag, read_once
-from discography_toolkit.core.names import album_title, strip_artist_label
+from discography_toolkit.core.names import album_title, strip_artist_label, title_key
 from discography_toolkit.operations import playlist as folding, tagging
 
 if TYPE_CHECKING:
@@ -356,7 +356,7 @@ def _gather(
         name: tuple(discover_albums(folder)) for folder, name in names.items()
     }
     titles: dict[str, set[str]] = {
-        name: {album_title(album.name).casefold() for album in found}
+        name: {title_key(album_title(album.name)) for album in found}
         for name, found in albums.items()
     }
     owners, unclaimed = _assign(loose, titles)

@@ -83,6 +83,19 @@ def test_a_descriptor_in_square_brackets_takes_parentheses(
     assert named(album).new_name == "61. (1987) - Live in New York (Live) [FLAC]"
 
 
+def test_a_curly_apostrophe_is_written_as_the_ascii_one(
+    make_album: Callable[..., Path],
+) -> None:
+    """The folder, and the Album tag read off it, carry the plain "'".
+
+    Args:
+        make_album: Factory building an album folder.
+    """
+    album: Path = make_album("43. (1986) - Teacher Don\u2019t Teach Me Nonsense [FLAC]")
+
+    assert named(album).new_name == "43. (1986) - Teacher Don't Teach Me Nonsense [FLAC]"
+
+
 def test_the_pin_mark_moves_to_the_front(make_album: Callable[..., Path]) -> None:
     """A "©" typed anywhere is relocated to the very front.
 

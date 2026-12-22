@@ -415,7 +415,7 @@ def by_title(albums: Iterable[Path]) -> dict[str, list[Path]]:
     """
     grouped: dict[str, list[Path]] = {}
     for album in albums:
-        grouped.setdefault(names.album_title(album.name).casefold(), []).append(album)
+        grouped.setdefault(names.title_key(names.album_title(album.name)), []).append(album)
     return grouped
 
 
@@ -904,13 +904,13 @@ def identity(album: Path) -> str | None:
         album: The converted folder to read.
 
     Returns:
-        The album's title, casefolded for matching, or `None` when no
-        track carries a readable Album tag.
+        The album's title as `names.title_key` compares it, or `None`
+        when no track carries a readable Album tag.
     """
     for track in album_tracks(album):
         value: str = _tag_of(track, Tag.ALBUM)
         if value:
-            return _bare_title(value).casefold()
+            return names.title_key(_bare_title(value))
     return None
 
 

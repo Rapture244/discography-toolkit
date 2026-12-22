@@ -12,8 +12,10 @@ Genre is left out: nothing in the structure says what a record sounds
 like, so it stays a separate, deliberate `rapt tags genre` with a value
 given by hand. The Title is not read off a folder either, but it is
 settled in place -- an all-lowercase title is given a capital at the
-start of every word, and any title holding a capital is left exactly as
-written, since someone chose that casing.
+start of every word, and any title holding a capital keeps its casing,
+since someone chose it. Every typographic apostrophe becomes the ASCII
+one, so the Title and the filename built from it read the same on every
+shelf.
 
 Covers and tags are different work, so they run as two visible passes.
 The covers settle first, on disk and into the files. Then the text tags
@@ -64,6 +66,7 @@ from discography_toolkit.core.metadata import Tag
 from discography_toolkit.core.names import (
     is_all_lowercase,
     mixed_case,
+    plain_apostrophes,
     strip_artist_label,
     track_number,
 )
@@ -81,7 +84,7 @@ _TAG_LABELS: Final[tuple[tuple[Tag, str, str], ...]] = (
     (Tag.DATE, "Year", "dated"),
     (Tag.TRACK, "Track", "numbered"),
     (Tag.DISC, "Disc", "settled"),
-    (Tag.TITLE, "Title", "cased"),
+    (Tag.TITLE, "Title", "settled"),
 )
 _TEXT_TAGS: Final[tuple[Tag, ...]] = tuple(tag for tag, _, _ in _TAG_LABELS)
 
@@ -251,11 +254,14 @@ def _wants(
         elif track in disc_plan.settle:
             wanted[Tag.DISC] = disc_plan.settle[track]
 
-        # Only a title nobody cased: a capital anywhere means the casing
-        # was chosen.
+        # The ASCII apostrophe always; a capital only where nobody cased
+        # the title, a capital anywhere meaning the casing was chosen.
         title: str = current.get(Tag.TITLE, "")
-        if is_all_lowercase(title):
-            wanted[Tag.TITLE] = mixed_case(title)
+        settled: str = plain_apostrophes(title)
+        if is_all_lowercase(settled):
+            settled = mixed_case(settled)
+        if settled != title:
+            wanted[Tag.TITLE] = settled
 
         return wanted
 

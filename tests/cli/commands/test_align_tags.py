@@ -123,6 +123,19 @@ def test_a_title_with_a_capital_or_no_case_is_left_as_written(
     assert tags_of(track)[Tag.TITLE] == title
 
 
+def test_a_title_s_curly_apostrophe_becomes_the_ascii_one(shelf: Callable[..., Path]) -> None:
+    """Casing chosen by someone stays; the apostrophe is settled regardless.
+
+    Args:
+        shelf: Factory building a laid-out artist.
+    """
+    track: Path = shelf(title="Don\u2019t Stop")
+
+    _ = runner.invoke(app, ["align-tags", "--path", str(track.parents[3])], input="y\n")
+
+    assert tags_of(track)[Tag.TITLE] == "Don't Stop"
+
+
 def test_a_track_with_no_title_is_left_untitled(shelf: Callable[..., Path]) -> None:
     """With no Title tag, none is invented from the filename beside it.
 

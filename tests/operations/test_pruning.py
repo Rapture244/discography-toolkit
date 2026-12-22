@@ -65,6 +65,20 @@ def test_an_opus_album_with_a_flac_twin_is_pruned(shelf: Callable[..., Path]) ->
     assert result.prunes[0].twin == flac
 
 
+def test_an_opus_twin_spelled_with_a_curly_apostrophe_is_pruned(
+    shelf: Callable[..., Path],
+) -> None:
+    """How the apostrophe was typed does not make it another album.
+
+    Args:
+        shelf: Factory making album folders.
+    """
+    opus: Path = shelf("02. (1986) - Teacher Don\u2019t Teach Me Nonsense [OPUS]", ".opus")
+    flac: Path = shelf("01. (1986) - Teacher Don't Teach Me Nonsense [FLAC]", ".flac")
+
+    assert [prune.album for prune in pruning.plan([opus, flac]).prunes] == [opus]
+
+
 def test_an_opus_album_without_a_twin_is_left_alone(shelf: Callable[..., Path]) -> None:
     """An Opus-only album has nothing to regenerate it, so it stays.
 

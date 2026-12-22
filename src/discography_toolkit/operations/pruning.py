@@ -202,8 +202,8 @@ def _identity(name: str) -> _Identity:
     Everything that a copy might differ by -- the pin, the index, the
     availability marker, the quality tag -- is what `album_title` peels
     off, so a FLAC album and its Opus conversion resolve to the same pair
-    however they are dressed. The title is casefolded so case alone never
-    tells them apart.
+    however they are dressed. The title is compared by `title_key`, so
+    neither case nor a curly apostrophe tells them apart.
 
     An EP is told apart from an album of the same name by the title
     itself, `album_title` keeping the marker: an artist who puts out an
@@ -217,7 +217,7 @@ def _identity(name: str) -> _Identity:
         A `(year, title)` pair, the year `None` when the name carries
         none.
     """
-    return names.extract_year(name), names.album_title(name).casefold()
+    return names.extract_year(name), names.title_key(names.album_title(name))
 
 
 def _delete(album: Path) -> str | None:

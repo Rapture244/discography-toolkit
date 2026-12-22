@@ -34,6 +34,7 @@ from discography_toolkit.core.names import (
     strip_artist_label,
     strip_quality_tag,
     title_case,
+    title_key,
     track_number,
     with_artist_label,
     wrappers_balanced,
@@ -1239,6 +1240,8 @@ def test_track_number_refuses_what_it_cannot_settle(raw: str) -> None:
         # A title with nothing illegal in it comes back untouched.
         ("Kind of Blue", "Kind of Blue"),
         ("R.E.M.", "R.E.M"),
+        # A curly apostrophe is legal, but written as the ASCII one.
+        ("Don\u2019t Stop", "Don't Stop"),
     ],
 )
 def test_sanitize_filename(raw: str, expected: str) -> None:
@@ -1561,3 +1564,31 @@ def test_is_all_lowercase_spots_a_title_nobody_cased(text: str, *, expected: boo
         expected: Whether it counts as all lowercase.
     """
     assert is_all_lowercase(text) is expected
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        # The Fela Kuti case: a curly apostrophe against the ASCII one.
+        ("Teacher Don\u2019t Teach Me Nonsense", "Teacher Don't Teach Me Nonsense"),
+        # The same letter stored whole and built from "e" plus an accent.
+        ("Caf\u00e9", "Cafe\u0301"),
+        # Curly quotes and an en dash, against what a keyboard types.
+        ("\u201cLive\u201d \u2013 Evil", '"Live" - Evil'),
+        # Full-width letters, against plain ones.
+        ("\uff2f\uff4d", "Om"),
+    ],
+)
+def test_title_key_ignores_how_a_character_was_typed(one: str, other: str) -> None:
+    """Two spellings of one title share a key.
+
+    Args:
+        one: A title as one tool wrote it.
+        other: The same title as another wrote it.
+    """
+    assert title_key(one) == title_key(other)
+
+
+def test_title_key_keeps_accents() -> None:
+    """An accent is a letter of its own: folding it away would merge two albums."""
+    assert title_key("Caf\u00e9") != title_key("Cafe")

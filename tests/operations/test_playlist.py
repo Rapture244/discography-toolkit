@@ -427,6 +427,27 @@ def test_folders_claiming_one_album_are_all_refused(
     assert result.contested == ((disco, (first, second)),)
 
 
+def test_a_copy_with_a_curly_apostrophe_matches(album: Callable[..., Path], tmp_path: Path) -> None:
+    """The Fela Kuti case: the copy's tag says "\u2019", the discography "'".
+
+    Args:
+        album: Factory building an album folder.
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    disco: Path = tmp_path / "disco" / "43. (1986) - Teacher Don't Teach Me Nonsense [FLAC]"
+    disco.mkdir(parents=True)
+    home: Path = tmp_path / "home"
+    folder: Path = album(
+        "loose/Fela Kuti - 1986 - Teacher Don\u2019t Teach Me Nonsense",
+        tag="Teacher Don\u2019t Teach Me Nonsense",
+    )
+
+    result = plan([(folder, home)], [disco])
+
+    assert result.unmatched == ()
+    assert [match.album for match in result.matches] == [folder]
+
+
 def test_two_folders_of_one_title_are_told_apart_by_year(
     album: Callable[..., Path], tmp_path: Path
 ) -> None:

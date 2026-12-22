@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING, Final
+import unicodedata
 
 from titlecase import titlecase
 
@@ -178,6 +179,20 @@ EP_TAG: Final[str] = f" ({EP_MARKER})"
 # parentheses too. None is known on the shelf; the upgrade is a list of
 # the descriptors to swap, leaving every other bracket as typed.
 _TO_PARENTHESES: Final[dict[int, int]] = str.maketrans("[]", "()")
+
+# The typographic stand-ins rippers, taggers and keyboards write for one
+# ASCII character. Apostrophes are settled to "'" wherever a name or a
+# Title is written; quotes and dashes only where titles are compared,
+# since a '"' is illegal in a Windows name and a dash in a title is the
+# title's own typography. Written as escapes, being hard to tell apart.
+_APOSTROPHES: Final[str] = "\u2018\u2019\u201b\u02bc\u2032\u00b4`"
+_TO_APOSTROPHE: Final[dict[int, int]] = str.maketrans(_APOSTROPHES, "'" * len(_APOSTROPHES))
+_QUOTES: Final[str] = "\u201c\u201d\u201e\u2033"
+_DASHES: Final[str] = "\u2010\u2012\u2013\u2014\u2212"
+_TO_ASCII: Final[dict[int, int]] = str.maketrans(
+    _APOSTROPHES + _QUOTES + _DASHES,
+    "'" * len(_APOSTROPHES) + '"' * len(_QUOTES) + "-" * len(_DASHES),
+)
 
 # A lower- or mixed-case "ep" standing as its own word, which is not
 # taken as a marker but is worth pointing out: it is usually one typed
@@ -772,11 +787,42 @@ def parenthesize(text: str) -> str:
     return text.translate(_TO_PARENTHESES)
 
 
+def plain_apostrophes(text: str) -> str:
+    """Write every typographic apostrophe as the ASCII one.
+
+    Args:
+        text: A title, or a name built around one.
+
+    Returns:
+        The text with "\u2019", "\u2018" and their kin written as "'".
+    """
+    return text.translate(_TO_APOSTROPHE)
+
+
+def title_key(title: str) -> str:
+    """Build the key two titles are compared by, so spelling alone never splits an album.
+
+    The typographic stand-ins become ASCII, then NFKC folds the forms one
+    character can be stored in -- an "\u00e9" written whole and one built
+    from "e" and an accent, as a Mac writes filenames -- and the full-width
+    letters into plain ones. Accents are kept: "Caf\u00e9" and "Cafe"
+    are two words, and folding them together would merge two albums.
+
+    Args:
+        title: An album's title, as `album_title` or a tag reads it.
+
+    Returns:
+        The key, casefolded.
+    """
+    return unicodedata.normalize("NFKC", title.translate(_TO_ASCII)).casefold()
+
+
 def peel_title(rest: str) -> str:
     """Finish reading a title once everything in front of it is off.
 
-    The quality word goes, then any wrapper the peel orphaned, and what
-    is left in square brackets is written in parentheses. The one
+    The quality word goes, then any wrapper the peel orphaned; what is
+    left in square brackets is written in parentheses, and a typographic
+    apostrophe as the ASCII one. The one
     sequence `naming`, `album_title` and the playlist's matching all end
     on, so a folder, its Album tag and a converted copy cannot disagree
     about what an album is called.
@@ -788,7 +834,7 @@ def peel_title(rest: str) -> str:
     Returns:
         The title, not yet cased.
     """
-    return parenthesize(drop_unpaired_wrappers(strip_quality_tag(rest)))
+    return plain_apostrophes(parenthesize(drop_unpaired_wrappers(strip_quality_tag(rest))))
 
 
 def clean_name(name: str) -> str:
@@ -1121,7 +1167,8 @@ def sanitize_filename(text: str) -> str:
     is legal by construction. A single's does not: it is built from the
     Title tag, which is free to hold a slash, a colon or a question mark
     -- all of them ordinary in a song title and none of them allowed in
-    a Windows filename.
+    a Windows filename. A typographic apostrophe is written as the ASCII
+    one too, as the Title it is built from is settled to.
 
     Args:
         text: A title, or a name built around one.
@@ -1130,7 +1177,7 @@ def sanitize_filename(text: str) -> str:
         The text with every illegal character replaced or removed, its
         spacing and edge punctuation tidied.
     """
-    return clean_name("".join(_ILLEGAL_FILENAME_CHARS.get(char, char) for char in text))
+    return clean_name("".join(_ILLEGAL_FILENAME_CHARS.get(c, c) for c in plain_apostrophes(text)))
 
 
 def date_prefix(tag: str) -> str | None:
