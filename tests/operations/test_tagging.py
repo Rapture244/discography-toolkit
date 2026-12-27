@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from mutagen.flac import FLAC
+
 from discography_toolkit.core import metadata
 from discography_toolkit.core.metadata import Tag
 from discography_toolkit.operations import tagging
@@ -341,3 +343,26 @@ def test_a_second_run_finds_nothing_to_do(make_track: Callable[..., Path]) -> No
 
     assert again.pending == ()
     assert again.outcomes[0].status == "already_correct"
+
+
+def test_a_value_held_only_under_an_alias_moves_to_the_canonical_key(tmp_path: Path) -> None:
+    """A "DISC" with no "DISCNUMBER" reads as the right disc, and is moved all the same.
+
+    Read together, the alias compared equal to the value wanted, so nothing
+    was written -- and every other tagger, reading only "DISCNUMBER", saw
+    no disc at all.
+
+    Args:
+        tmp_path: Pytest's per-test temporary directory.
+    """
+    track: Path = tmp_path / "1.01 - Ambassel.flac"
+    silence(track)
+    audio = FLAC(track)
+    audio["disc"] = "1"
+    audio.save()
+
+    _ = tagging.apply(tagging.plan([track], [Tag.DISC], lambda _track, _current: {Tag.DISC: "1"}))
+
+    raw = FLAC(track)
+    assert raw.get("discnumber") == ["1"]
+    assert "disc" not in raw

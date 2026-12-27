@@ -182,7 +182,9 @@ _SINGLE_VALUED: Final[frozenset[Tag]] = frozenset({Tag.ALBUM_ARTIST, Tag.DATE, T
 # one line and shows "1\\01"; this read only the canonical key, so the
 # stale one never differed from what a pass wanted and survived every
 # run. Read together and deleted on write, so a settled file carries one
-# key per field.
+# key per field. An alias standing alone, its canonical key absent, reads
+# as the right value too -- `aliased` names those, so they are written
+# under the canonical key rather than passed over as already correct.
 #
 # ID3 and MP4 need no such table: their frame and atom names are a fixed
 # vocabulary, not free text, so there is nothing for a ripper to invent.
@@ -359,6 +361,34 @@ def read(path: Path, tags: Iterable[Tag]) -> dict[Tag, str]:
     family: Family = family_of(path)
     audio = _loaded(path, family)
     return {tag: _read_one(audio, family, tag) for tag in tags}
+
+
+def aliased(path: Path, tags: Iterable[Tag]) -> frozenset[Tag]:
+    """Name the fields whose value is held only under an alias.
+
+    `read` folds an alias into its field, so a value stored as "DISC"
+    with no "DISCNUMBER" beside it reads as the right disc and compares
+    equal to what a pass wants. Nothing would write it, and writing is
+    the only step that moves it to the canonical key -- the one every
+    other tagger and player reads. Only Vorbis comments have aliases;
+    ID3 and MP4 use a fixed vocabulary.
+
+    Args:
+        path: The audio file to read.
+        tags: Which fields to ask about.
+
+    Returns:
+        The fields with no value under their canonical key and one under
+        an alias. Empty for any format but Vorbis.
+
+    Raises:
+        UnsupportedFormatError: If the file's format is not supported.
+    """
+    family: Family = family_of(path)
+    if family is not Family.VORBIS:
+        return frozenset()
+    audio = _loaded(path, family)
+    return frozenset(tag for tag in tags if _alias_only(audio, tag))
 
 
 def write(path: Path, values: Mapping[Tag, str]) -> None:
@@ -683,6 +713,21 @@ def _read_one(audio, family: Family, tag: Tag) -> str:
     for alias in _ALIASES.get(tag, ()):
         found.extend(audio.get(alias) or [])
     return _joined(found, tag) if found else ""
+
+
+def _alias_only(audio, tag: Tag) -> bool:
+    """Report whether a Vorbis field's value sits under an alias alone.
+
+    Args:
+        audio: An open mutagen file object holding Vorbis comments.
+        tag: The field to ask about.
+
+    Returns:
+        `True` when the canonical key is empty and an alias holds a value.
+    """
+    if audio.get(_KEYS[tag][Family.VORBIS]):
+        return False
+    return any(audio.get(alias) for alias in _ALIASES.get(tag, ()))
 
 
 def _joined(values: list[object], tag: Tag) -> str:

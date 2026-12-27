@@ -189,11 +189,14 @@ def _examine(track: Path, tags: Sequence[Tag], desired: Desired) -> TrackOutcome
     try:
         current: dict[Tag, str] = metadata.read(track, tags)
         wanted: Mapping[Tag, str] = desired(track, current)
+        stray: frozenset[Tag] = metadata.aliased(track, wanted)
     except Exception as exc:  # noqa: BLE001 - an unreadable file is reported, not raised
         return TrackOutcome(path=track, status="error", detail=str(exc))
 
+    # A right value held only under an alias is written all the same: the
+    # write is what moves it to the canonical key other taggers read.
     changes: dict[Tag, str] = {
-        tag: value for tag, value in wanted.items() if current.get(tag, "") != value
+        tag: value for tag, value in wanted.items() if current.get(tag, "") != value or tag in stray
     }
     if not changes:
         return TrackOutcome(path=track, status="already_correct", current=current)
