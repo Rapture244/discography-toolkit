@@ -29,10 +29,9 @@ The Jazz vocabulary and how to hear the difference between its styles. [genres.m
 | Late 1940s | **Cool Jazz** | Calm, written parts where instruments weave together | Soft drums (brushes, quiet cymbal), gentle bass | Short, smooth, relaxed | Calm and airy | Soft, smooth tone and written arrangement, often with flute, French horn or vibes; quiet enough to talk over |
 | Mid-1950s | **Hard Bop** | Punchy tunes and a strong, soulful groove | Hard-hitting drums (loud snare, loud cymbal), thick heavy walking bass | Gritty and emotional, almost like a singer shouting | Hot, earthy, passionate | The drummer hits hard and the bass is heavy; two horns (trumpet and sax) over a piano trio; you feel it in your chest and tap your foot |
 | Late 1950s | **Avant-Garde Jazz** | Experiment: no set chords or beat (free jazz), long prayer-like builds (spiritual jazz), or experimental parts written out | Loose and free with no steady pulse, or rolling drums over a repeated bass pattern | Raw, very long and intense, sometimes several at once | Intense, challenging, sometimes devotional | No steady beat or tune to follow, unusual instruments, or chanting, harp and African percussion; often no piano |
-| Late 1950s | **Soul Jazz** | A funky organ groove and simple catchy riffs | Steady swinging drums, bass walking or played on the organ | Short and gritty | Warm, earthy, greasy | The Hammond organ is the star, usually in a trio with guitar and drums |
+| Late 1950s | **Soul Jazz** | A funky groove and simple catchy riffs, often on organ | Steady swinging drums, bass walking or played on the organ | Short and gritty | Warm, earthy, greasy | A warm lead instrument riffing over a steady groove: the Hammond organ most often, sometimes vibes or guitar, usually in a trio or small combo |
 | Mid-1960s | **Post-Bop** | Tricky harmony and open forms, not a groove | Swing: ride cymbal on the drums, walking acoustic bass | Long and exploratory | Serious and searching | Acoustic instruments with a swinging but unpredictable feel, no rock beat, no electric guitar |
 | Late 1960s | **Jazz Fusion** | Rock and funk energy plus jazz complexity; the tune is a launchpad for solos and tricky teamwork | A busy, driving rock-style beat (kick and snare backbeat); the drummer and bassist play fills, complicated lines and sudden changes of pace | Long, virtuosic and risky, often on distorted electric guitar or synth; most of the track is solos, not melody | Loud, intense, show-off | You stop to watch the players: edgy, gritty sound, with the solos as the whole point |
-| 1970s | **Jazz-Funk** | One locked-in funk groove that never changes | Tight funk drums, a fat repeating electric bass line | Short solos on top of the groove | Cool and danceable | A bass line you can nod your head to, plus Rhodes or clavinet |
 | 1980s | **Smooth Jazz** | A pretty, catchy melody (a hook) repeated like a pop song | A soft, steady, tidy beat at a slow-to-medium pace, often programmed; simple smooth bass lines; it never changes pace | Short and sweet, staying close to the melody, no showing off | Relaxed, glossy, background music | Clean, polished sound with no distortion; the volume and mood stay the same all track; you hum the hook and forget the solos |
 | Late 1980s | **Acid Jazz** | A looped hip-hop or funk breakbeat, with jazz played on top | A sampled or programmed breakbeat loop, a repeating funk bass line | Short horn or Rhodes lines over the loop, sometimes with a rapper or soul singer | Cool, retro, made for the club | A loop that sounds like a DJ made it, with jazz horns or Rhodes on top |
 
@@ -60,12 +59,11 @@ The Jazz vocabulary and how to hear the difference between its styles. [genres.m
 5. **Late 1940s, Cool Jazz:** Is it soft, smooth and arranged, quiet enough to talk over? Cool Jazz.
 6. **Mid-1950s, Hard Bop:** Does the drummer hit hard and the bass sound heavy, so you feel it in your chest and tap your foot? Hard Bop.
 7. **Late 1950s, Avant-Garde Jazz:** Experimental: no steady beat or chords to follow, players improvising together, unusual instruments, or long devotional builds with chanting, harp or hand percussion? Avant-Garde Jazz.
-8. **Late 1950s, Soul Jazz:** Funky and greasy, with a Hammond organ out front? Soul Jazz.
+8. **Late 1950s, Soul Jazz:** Funky and greasy, with an organ (or vibes or guitar) riffing over a steady groove? Soul Jazz.
 9. **Mid-1960s, Post-Bop:** Acoustic and swinging (ride cymbal, walking bass), but looser and harder to pin down, with no hard-hitting groove? Post-Bop.
 10. **Late 1960s, Jazz Fusion:** Electric instruments on a busy rock-style beat, where the solos take up most of the track and you stop to watch the players? Jazz Fusion.
-11. **1970s, Jazz-Funk:** Electric too, but the funk groove comes first, you could dance to it, and the solos sit on top? Jazz-Funk.
-12. **1980s, Smooth Jazz:** Electric or synth sounds, but clean and polished, with a catchy melody that keeps coming back and short solos that stay close to it? Smooth Jazz.
-13. **Late 1980s, Acid Jazz:** Does it sound like a looped hip-hop or funk beat made by a DJ, with jazz horns or Rhodes on top? Acid Jazz.
+11. **1980s, Smooth Jazz:** Electric or synth sounds, but clean and polished, with a catchy melody that keeps coming back and short solos that stay close to it? Smooth Jazz.
+12. **Late 1980s, Acid Jazz:** Does it sound like a looped hip-hop or funk beat made by a DJ, with jazz horns or Rhodes on top? Acid Jazz.
 
 **Tie-break for Fusion vs Smooth Jazz.** If both labels fit, it goes in Jazz Fusion. It only goes in Smooth Jazz when the sources say Smooth Jazz and do not say Fusion, and it is from the 1980s or later. Smooth Jazz grew out of Fusion, so Fusion is the parent, and the narrower label needs more proof than the broader one.
 
@@ -73,17 +71,18 @@ The Jazz vocabulary and how to hear the difference between its styles. [genres.m
 
 ---
 
-## 🥁 Telling the six core styles apart: listen to the drummer
+## 🥁 Telling the seven core styles apart: listen to the drummer
 
-| Ask | Bebop | Cool Jazz | Hard Bop | Post-Bop | Jazz Fusion | Smooth Jazz |
-|---|---|---|---|---|---|---|
-| What does the drummer play? | Fast swing on the ride cymbal, with sudden snare and bass-drum accents thrown in | Soft, light swing with brushes or a quiet cymbal, staying in the background | Hard-hitting swing: loud snare, loud cymbal | Swing: a light "ting-ting-a-ting" on the ride cymbal | A busy rock or funk beat, with the snare hitting on 2 and 4 and plenty of fills | A soft, steady, polished straight beat that never changes, often programmed |
-| What does the bass play? | Fast walking acoustic upright bass, one note per beat | Gentle, quiet walking upright bass | Thick, heavy walking upright bass | A walking acoustic upright bass | An electric bass playing riffs or busy lines | A light, smooth electric or synth bass playing simple lines |
-| What instruments lead the sound? | Alto or tenor sax and trumpet playing the tune together, then solos over piano | Soft-toned sax, flute, French horn, vibes or muted trumpet, often in written arrangements | Trumpet and sax front line over a piano trio | Acoustic piano, sax, trumpet | Electric guitar, electric piano, synths | A sweet sax or clean electric guitar singing a pretty melody over polished keyboards |
-| How does it feel? | Frantic, nervous, brilliant, fast | Calm, airy, relaxed, you could talk over it | Hot, gritty, emotional, you feel it in your chest and tap your foot | Restrained, the players react to each other | Loud and driving, with big solos that take over the track | Relaxed, glossy, easy on the ear, like background music |
-| The one thing to remember | **Speed** | **Softness** | **Hits hard** | **Swing, but restrained** | **Solos** | **Hook** |
+| **Ask** | Bebop | Cool Jazz | Hard Bop | Soul Jazz | Post-Bop | Jazz Fusion | Smooth Jazz |
+|---|---|---|---|---|---|---|---|
+| **When did it appear?** | Mid-1940s | Late 1940s | Mid-1950s | Late 1950s | Mid-1960s | Late 1960s | 1980s |
+| **What does the drummer play?** | Fast swing on the ride cymbal, with sudden snare and bass-drum accents thrown in | Soft, light swing with brushes or a quiet cymbal, staying in the background | Hard-hitting swing: loud snare, loud cymbal | A steady, relaxed swing or shuffle with a simple repeating groove | Swing: a light "ting-ting-a-ting" on the ride cymbal | A busy rock or funk beat, with the snare hitting on 2 and 4 and plenty of fills | A soft, steady, polished straight beat that never changes, often programmed |
+| **What does the bass play?** | Fast walking acoustic upright bass, one note per beat | Gentle, quiet walking upright bass | Thick, heavy walking upright bass | A walking bass, or the organ's bass, playing simple repeating lines | A walking acoustic upright bass | An electric bass playing riffs or busy lines | A light, smooth electric or synth bass playing simple lines |
+| **What instruments lead the sound?** | Alto or tenor sax and trumpet playing the tune together, then solos over piano | Soft-toned sax, flute, French horn, vibes or muted trumpet, often in written arrangements | Trumpet and sax front line over a piano trio | A Hammond organ most often, sometimes vibes or guitar, riffing out front | Acoustic piano, sax, trumpet | Electric guitar, electric piano, synths | A sweet sax or clean electric guitar singing a pretty melody over polished keyboards |
+| **How does it feel?** | Frantic, nervous, brilliant, fast | Calm, airy, relaxed, you could talk over it | Hot, gritty, emotional, you feel it in your chest and tap your foot | Warm, earthy, greasy, you nod along; it can be laid-back | Restrained, the players react to each other | Loud and driving, with big solos that take over the track | Relaxed, glossy, easy on the ear, like background music |
+| **The one thing to remember** | **Speed** | **Softness** | **Hits hard** | **Groove** | **Swing, but restrained** | **Solos** | **Hook** |
 
-The drummer alone only separates the swinging styles (Bebop, Cool Jazz, Hard Bop, Post-Bop) from the straight-beat ones (Jazz Fusion, Smooth Jazz). Among the swinging four, use speed (Bebop), softness (Cool Jazz) and how hard the band plays (Hard Bop). Post-Bop is what is left: swinging, but not fast, not soft and not hard-hitting.
+The drummer alone only separates the swinging styles (Bebop, Cool Jazz, Hard Bop, Soul Jazz, Post-Bop) from the straight-beat ones (Jazz Fusion, Smooth Jazz). Among the swinging five, use speed (Bebop), softness (Cool Jazz), how hard the band plays (Hard Bop) and a simple repeating groove you can nod along to (Soul Jazz). Post-Bop is what is left: swinging, but not fast, not soft, not hard-hitting and not groovy.
 
 ---
 
@@ -112,6 +111,7 @@ The drummer alone only separates the swinging styles (Bebop, Cool Jazz, Hard Bop
 | `Free Jazz`, `Spiritual Jazz` | Folded into `Avant-Garde Jazz` |
 | `Neo-Bop` | A real style (1980s, Wynton Marsalis and the Young Lions), but academics have not separated it from Post-Bop, so it is folded into `Post-Bop` |
 | `ECM Style Jazz` | A label for atmospheric records; too few albums to earn a folder, so these go to `00. No SubGenre` |
+| `Jazz-Funk`, `Jazz-Rock` | Always folded into `Jazz Fusion`, whatever the sources say |
 | `Contemporary Jazz`, `Jazz Instrument` | Catch-all labels, not styles |
 | `Nu Jazz`, `M-Base`, `Electro Swing`, `Cape Jazz`, `Ethno Jazz`, `Jazz Noir` | Niche or unmeasured; `Acid Jazz` is the only style after Smooth Jazz big enough to count |
 

@@ -27,7 +27,6 @@ The Electronic vocabulary and how to hear the difference between its styles. [ge
 |---|---|---|---|---|---|---|
 | 1940s–1950s | **Experimental** | The sounds themselves as the music: tape, recorded noise, oscillators, abstract textures | Usually none, or an irregular one | Cut-up tape, bleeps, noise, unfamiliar sounds | Strange, cerebral, challenging | It doesn't sound like songs; there's nothing to hum |
 | Late 1960s–early 1970s | **Progressive Electronic** | Long, evolving compositions on synthesizers and sequencers, with sections and mood changes | A pulsing sequencer or a soft rhythm, sometimes drums, sometimes none; never a club beat | Layered synth soundscapes, Mellotron, effects, often improvised | Epic, cosmic, dreamlike, immersive | A synth piece that keeps moving through sections, often over 10 minutes, that you listen to instead of dancing to |
-| 1970s | **Ambient** | Atmosphere over melody or rhythm: long, slow, layered tones | None, or very faint | Sustained pads, drones, soft synths | Calm, spacious, ignorable | A slow pad that floats and doesn't go anywhere; you could fall asleep to it |
 | Late 1970s | **Synth-pop** | Pop songs played on synthesizers instead of guitars | A programmed or drum-machine beat, synth bass | Synth hooks, clear vocals | Sleek, catchy, cool | A verse-and-chorus song sung over synthesizers, with no guitars |
 | Early 1980s | **Electro** | Robotic funk: drum machines and synth bass | A programmed breakbeat from a drum machine (808-style) | Vocoder (robot-voice) vocals, turntable scratching, electronic effects | Futuristic, funky | A drum machine and synth bass groove with robot-voice vocals or scratching on top |
 | 1980s (Chicago) | **House** | A steady dance groove with a bass synth and loops | A kick on every beat (four-on-the-floor), about 120–130 BPM | Warm bouncing bass, piano stabs, soulful vocals | Warm, joyful, danceable | The kick on every beat plus a bouncing bass line, with a soulful feel |
@@ -40,14 +39,15 @@ The Electronic vocabulary and how to hear the difference between its styles. [ge
 
 ## 👂 How to use it when you listen
 
-1. **Is there a steady club beat?** If not, ask whether it keeps moving. Sections, builds and a pulsing sequencer are **Progressive Electronic**. Something that sits still and floats is **Ambient**. Abstract and strange, with nothing to hum, is **Experimental**. A slow laid-back beat is **Downtempo**.
+1. **Is there a steady club beat?** If not, ask whether it keeps moving. Sections, builds, melodies and a pulsing sequencer are **Progressive Electronic**. Something that sits still and floats is not a style here: it goes to the `Ambient/` shelf. Abstract and strange, with nothing to hum, is **Experimental**. A slow laid-back beat is **Downtempo**.
 2. **A steady beat?** Warm and soulful is **House**. Cold and machine-like is **Techno**. A long euphoric build is **Trance**. Fast broken drums with deep bass is **Drum and Bass**. A drum machine with robot voice or scratching is **Electro**.
 3. **Songs with a singer over synths and no guitars?** **Synth-pop**.
 
-**Tie-break for Progressive Electronic vs Ambient.** RateYourMusic says they overlap, especially Space Ambient. If both fit, it goes in Progressive Electronic. Ambient is the narrower label and needs more proof: almost no movement at all.
+**Ambient is its own shelf, not a style here.** Real ambient (almost no movement, no beat, ignorable) lives in `Ambient/`. Music that has ambiance but still has melodies, a rhythm and movement is **Progressive Electronic**. Ambient needs more proof: almost no movement at all.
 
 **Borders with other shelves.**
 
+- **Ambient.** Own shelf. Calm, beatless, floating music goes there; anything with tunes and a rhythm stays here.
 - **Rock.** Synth-pop vs New Wave: guitars present is New Wave (see [rock-listening-guide.md](rock-listening-guide.md)), synths only is Synth-pop.
 - **Jazz.** Electro-funk by a jazz artist is Electro when the sources back it, not Jazz Fusion or Jazz-Funk. See the worked examples below.
 - **Funk/Soul.** Disco goes to Funk/Soul.
@@ -62,8 +62,8 @@ The Electronic vocabulary and how to hear the difference between its styles. [ge
 
 | Pair | The test |
 |---|---|
-| Progressive Electronic vs Ambient | Progressive Electronic keeps moving through sections and builds, often with a pulsing sequencer. Ambient sits still and floats. |
-| Ambient vs Downtempo | Ambient has no real beat. Downtempo has a slow beat you can nod to. |
+| Progressive Electronic vs the `Ambient/` shelf | Progressive Electronic keeps moving through sections, tunes and builds, often with a pulsing sequencer. Ambient sits still and floats. |
+| Downtempo vs the `Ambient/` shelf | Ambient has no real beat. Downtempo has a slow beat you can nod to. |
 | House vs Techno | House is warm, bouncy and soulful, with vocals and piano. Techno is cold, metallic and relentless, with almost no vocals. |
 | Techno vs Trance | Techno stays repetitive and hypnotic. Trance builds to a big melodic release. |
 | Electro vs Synth-pop | Electro is about drum machines, robot voices and funk. Synth-pop is about verse-and-chorus songs. |
@@ -78,9 +78,9 @@ These tests are my reading of the styles, not yet checked against sources.
 | Name | Goes to |
 |---|---|
 | `Berlin School` | `Progressive Electronic` |
-| `Space Ambient` | `Ambient` or `Progressive Electronic`, by the tie-break |
+| `Space Ambient` | `Ambient/` shelf or `Progressive Electronic`, by the rule above |
 | `IDM` | `Experimental` |
-| `New Age` | `Ambient`, `Progressive Electronic` or Classical, by sound (below) |
+| `New Age` | `Ambient/` shelf, `Progressive Electronic` or Classical, by sound (below) |
 | `Trip Hop`, `Chillwave`, `Vaporwave` | `Downtempo` |
 | `Jungle`, `Breakbeat` | `Drum and Bass` |
 | `Synthwave` (2000s retro revival) | `Synth-pop` |
@@ -94,10 +94,10 @@ New Age is a real genre but a poor main style. It is defined by its purpose (rel
 
 | New Age album that sounds like | Goes to |
 |---|---|
-| Synth pads, floating, no movement | `Ambient` |
+| Synth pads, floating, no movement | `Ambient/` shelf |
 | Synths moving through sections | `Progressive Electronic` |
 | Calm solo piano or acoustic pieces (the "Neoclassical New Age" kind) | Closest to Classical (modern or neoclassical) |
-| Nature sounds, chants, healing music | `Ambient`, or `00. No SubGenre` |
+| Nature sounds, chants, healing music | `Ambient/` shelf, or `00. No SubGenre` |
 
 If three or more albums have two sources agreeing on New Age, the three-album rule can make it a folder.
 
@@ -110,6 +110,7 @@ If three or more albums have two sources agreeing on New Age, the three-album ru
 | Herbie Hancock, *Future Shock* (1983) | JazzMusicArchives: electro-funk, with hip-hop, world beat and D.ST's scratching. A Wikipedia-derived page: electro-funk and electronic jazz. A record-shop listing: Electro, Future Jazz, Jazz-Funk. | `00. Electro` |
 | Herbie Hancock, *Sound-System* (1984) | AllMusic: Electro, Fusion, Jazz-Funk, Piano Jazz, Jazz Instrument. A Wikipedia-derived page: synth-driven electro-funk. A Year of Vinyl review: hip hop, funk and electro. | `00. Electro` |
 | Jun Fukamachi, *Fantastic Suite* (1978) | JazzMusicArchives lists a solo suite on Steinway, Rhodes, clavinet, Oberheim, ARP, Minimoog, Mellotron and drums, with no genre. RateYourMusic reportedly says electronic, but it is the only genre source. | Fits `Progressive Electronic`; waits in `00. No SubGenre` until a second source agrees or you decide by ear |
+| Shigeo Sekito, all albums (Electone organ, 1975 onward) | Shops call *Special Sound Series* "jazz-funk" / "electronic fusion". Nothing names an electronic style. Heard by ear: ambiance but not chill enough for real ambient, with tunes and a rhythm. | Artist moves to `Electronic/`; `00. Progressive Electronic` (your call from listening) |
 
 ---
 
