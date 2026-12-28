@@ -50,6 +50,30 @@ A jazz artist can also have albums that aren't jazz, such as Funk, Electro or Am
 
 ---
 
+## 🗂️ The two folders
+
+| | `DISCOGRAPHY` | `PLAYLIST` |
+|---|---|---|
+| **Path** | `D:\Data (D)\MUSIC\DISCOGRAPHY\Jazz` | `D:\Data (D)\MUSIC\PLAYLIST\Jazz` |
+| **Sorted by** | Artist, then subgenre | Subgenre, then artist |
+| **Subgenre goes on** | Each album, in a `00.` folder inside the artist | Each album, in the subgenre's folder |
+
+```
+DISCOGRAPHY/Jazz/                          PLAYLIST/Jazz/
+└── (USA) - Miles Davis - [64 • …]/        ├── Bebop/
+    ├── 00. Bebop/                         │   └── (USA) - Miles Davis/
+    ├── 00. Hard Bop/                      ├── Hard Bop/
+    ├── 00. Jazz Fusion/                   │   └── (USA) - Miles Davis/
+    └── 00. Post-Bop/                      ├── Jazz Fusion/
+                                           │   └── (USA) - Miles Davis/
+                                           └── Post-Bop/
+                                               └── (USA) - Miles Davis/
+```
+
+`DISCOGRAPHY` keeps an artist whole. In `PLAYLIST`, the artist appears once under each subgenre they played.
+
+---
+
 ## 📖 Full descriptions
 
 | Subgenre | Description |
